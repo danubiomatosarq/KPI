@@ -5,6 +5,34 @@
   var chartProntidaoResObj = null, chartProntidaoTiposObj = null, chartProntidaoTurnosObj = null;
   var dadosGlobaisSeguranca = null;
 
+  function bindSelectMes(selectId, meses, onChange) {
+    var select = document.getElementById(selectId);
+    if (!select) return;
+
+    select.innerHTML = '';
+    meses.forEach(function(mes) {
+      select.appendChild(new Option(mes, mes));
+    });
+
+    if (meses.length > 0) {
+      select.value = meses[0];
+    }
+
+    select.onchange = function() {
+      onChange(this.value);
+    };
+  }
+
+  function rerenderizarDetalhesSegurancaVisiveis() {
+    var filtroOcorrencia = document.getElementById('filtroMesOcorrencia');
+    var filtroBens = document.getElementById('filtroMesBens');
+    var filtroProntidao = document.getElementById('filtroMesProntidao');
+
+    if (filtroOcorrencia && filtroOcorrencia.value) renderizarDetalhesOcorrencias(filtroOcorrencia.value);
+    if (filtroBens && filtroBens.value) renderizarDetalhesBens(filtroBens.value);
+    if (filtroProntidao && filtroProntidao.value) renderizarDetalhesProntidao(filtroProntidao.value);
+  }
+
   function carregarDadosSeguranca() {
     google.script.run
       .withFailureHandler(function(erro) {
@@ -26,14 +54,8 @@
         new ApexCharts(document.querySelector("#chartEvolucaoOcorrencias"), optOcorrencias).render();
 
         // Configurar o Select de Meses (Decrescente)
-        var selMeses = document.getElementById('filtroMesOcorrencia');
         var mesesDecrescente = dados.meses.slice().reverse();
-        mesesDecrescente.forEach(function(mes) {
-          selMeses.appendChild(new Option(mes, mes));
-        });
-        
-        // Renderiza os gráficos de detalhe para o último mês carregado
-        selMeses.addEventListener('change', function() { renderizarDetalhesOcorrencias(this.value); });
+        bindSelectMes('filtroMesOcorrencia', mesesDecrescente, renderizarDetalhesOcorrencias);
         if(mesesDecrescente.length > 0) renderizarDetalhesOcorrencias(mesesDecrescente[0]);
 
         // --- KPI 3: Prontidão ---
@@ -54,13 +76,8 @@
         new ApexCharts(document.querySelector("#chartEvolucaoProntidao"), optProntidao).render();
 
         // Configurar o Select de Meses de Prontidão
-        var selMesesProntidao = document.getElementById('filtroMesProntidao');
         var mesesProntidaoDecrescente = dados.prontidao.meses.slice().reverse();
-        selMesesProntidao.innerHTML = '';
-        mesesProntidaoDecrescente.forEach(function(mes) {
-          selMesesProntidao.appendChild(new Option(mes, mes));
-        });
-        selMesesProntidao.addEventListener('change', function() { renderizarDetalhesProntidao(this.value); });
+        bindSelectMes('filtroMesProntidao', mesesProntidaoDecrescente, renderizarDetalhesProntidao);
         if (mesesProntidaoDecrescente.length > 0) {
           renderizarDetalhesProntidao(mesesProntidaoDecrescente[0]);
         }
@@ -82,13 +99,8 @@
           new ApexCharts(document.querySelector("#chartEvolucaoBens"), optEvolucaoBens).render();
 
           // Configurar o Select de Meses de Bens
-          var selMesesBens = document.getElementById('filtroMesBens');
           var mesesBensDecrescente = dados.bens.meses.slice().reverse();
-          mesesBensDecrescente.forEach(function(mes) {
-            selMesesBens.appendChild(new Option(mes, mes));
-          });
-          
-          selMesesBens.addEventListener('change', function() { renderizarDetalhesBens(this.value); });
+          bindSelectMes('filtroMesBens', mesesBensDecrescente, renderizarDetalhesBens);
           if(mesesBensDecrescente.length > 0) renderizarDetalhesBens(mesesBensDecrescente[0]);
         }
 
@@ -196,6 +208,14 @@
 
   // Inicializa o módulo junto com a página
   window.addEventListener('load', carregarDadosSeguranca);
+  window.addEventListener('load', function() {
+    var collapse = document.getElementById('collapseSeguranca');
+    if (!collapse) return;
+
+    collapse.addEventListener('shown.bs.collapse', function() {
+      rerenderizarDetalhesSegurancaVisiveis();
+    });
+  });
 
   // E adicione a função renderizarDetalhesProntidao no final do arquivo, antes de window.addEventListener
   function renderizarDetalhesProntidao(mes) {
