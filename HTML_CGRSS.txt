@@ -1,0 +1,174 @@
+<div class="accordion-item">
+  <h2 class="accordion-header">
+    <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#collapseCgrss" aria-expanded="false">♻️ Serviço: CGRSS</button>
+  </h2>
+  <div id="collapseCgrss" class="accordion-collapse collapse" data-bs-parent="#painelAccordion">
+    <div class="accordion-body">
+      
+      <div class="indicator-block glass-panel">
+        <h4 class="indicator-title">1. Índice de Geração, Composição, Custo e Retorno de Reciclagem</h4>
+        
+        <div class="row g-3 mb-3">
+          <div class="col-md-2 d-flex flex-column gap-2">
+            <div class="glass-subcard d-flex flex-column justify-content-center align-items-center text-center position-relative shadow-sm" style="padding: 0.8rem; background: linear-gradient(135deg, rgba(255,255,255,0.8) 0%, rgba(224,247,250,0.6) 100%); border-left: 4px solid #00ACC1;">
+              <div class="kpi-label mt-1" style="font-size: 0.65rem; line-height: 1.1;">Volume Total</div>
+              <div class="d-flex align-items-center justify-content-center my-1">
+                <span class="kpi-value-large text-info" style="font-size: 1.2rem; letter-spacing: -0.5px;" id="kpiCgrssGeracao">...</span>
+              </div>
+              <div class="badge bg-info bg-opacity-10 text-info px-1 py-1 mb-1 rounded-pill" style="font-size: 0.6rem;">Quilos (Kg)</div>
+            </div>
+
+            <div class="glass-subcard d-flex flex-column justify-content-center align-items-center text-center position-relative shadow-sm" style="padding: 0.8rem; background: linear-gradient(135deg, rgba(255,255,255,0.8) 0%, rgba(243,229,245,0.6) 100%); border-left: 4px solid #9C27B0;">
+              <div class="kpi-label mt-1" style="font-size: 0.65rem; line-height: 1.1;">Custo Estimado</div>
+              <div class="d-flex align-items-center justify-content-center my-1">
+                <span class="kpi-value-large" style="font-size: 1.1rem; color: #9C27B0; letter-spacing: -0.5px;" id="kpiCustoCgrss">...</span>
+              </div>
+              <div class="badge bg-purple bg-opacity-10 px-1 py-1 mb-1 rounded-pill" style="font-size: 0.6rem; color: #9C27B0;">Tratamento</div>
+            </div>
+
+            <div class="glass-subcard d-flex flex-column justify-content-center align-items-center text-center position-relative shadow-sm" style="padding: 0.8rem; background: linear-gradient(135deg, rgba(255,255,255,0.8) 0%, rgba(232,245,233,0.6) 100%); border-left: 4px solid #4CAF50;">
+              <div class="kpi-label mt-1" style="font-size: 0.65rem; line-height: 1.1;">Retorno Financeiro</div>
+              <div class="d-flex align-items-center justify-content-center my-1">
+                <span class="kpi-value-large text-success" style="font-size: 1.1rem; letter-spacing: -0.5px;" id="kpiRetornoCgrss">...</span>
+              </div>
+              <div class="badge bg-success bg-opacity-10 text-success px-1 py-1 mb-1 rounded-pill" style="font-size: 0.6rem;" title="Economia de Tratamento + Valor da Venda">Reciclagem</div>
+            </div>
+          </div>
+
+          <div class="col-md-5">
+            <div class="glass-subcard d-flex flex-column" style="min-height: 250px; padding: 1rem;">
+              <span class="kpi-label mb-1" style="font-size: 0.85rem;">Evolução de Geração e Custo Estimado</span>
+              <div id="chartCgrssMisto" style="flex-grow: 1;"></div>
+            </div>
+          </div>
+
+          <div class="col-md-5">
+            <div class="glass-subcard d-flex flex-column" style="min-height: 250px; padding: 1rem;">
+              <span class="kpi-label mb-1" style="font-size: 0.85rem;">Proporção Geral de Resíduos (Mês Atual)</span>
+              <div id="chartCgrssProporcao" style="flex-grow: 1; display: flex; justify-content: center; align-items: center;"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="row g-3 mb-3">
+          <div class="col-md-6">
+            <div class="glass-subcard d-flex flex-column" style="min-height: 220px; padding: 1rem;">
+              <div class="d-flex flex-column mb-1">
+                 <span class="kpi-label mb-0" style="font-size: 0.85rem;">Evolução da Taxa de Reciclagem (%)</span>
+                 <span class="text-muted" style="font-size: 0.65rem; font-style: italic;">*Volume Reciclável separado do volume Comum</span>
+              </div>
+              <div id="chartCgrssReciclagem" style="flex-grow: 1;"></div>
+            </div>
+          </div>
+          <div class="col-md-6">
+            <div class="glass-subcard d-flex flex-column" style="min-height: 220px; padding: 1rem;">
+              <div class="d-flex flex-column mb-1">
+                 <span class="kpi-label mb-0" style="font-size: 0.85rem;">Ranking de Reciclagem por Setor (%)</span>
+                 <span class="text-muted" style="font-size: 0.65rem; font-style: italic;">Baseado no último mês</span>
+              </div>
+              <div style="flex-grow: 1; overflow-y: auto; max-height: 180px; overflow-x: hidden; padding-right: 5px;">
+                <div id="chartRankingReciclagem"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="row g-3 mb-3">
+          <div class="col-md-12">
+            <div class="glass-subcard d-flex flex-column" style="min-height: 250px; padding: 1rem;">
+              <div class="d-flex justify-content-between align-items-center mb-1">
+                <span class="kpi-label mb-0" style="font-size: 0.8rem;">Geração por Setor (Composição e Total)</span>
+                <select id="filtroCgrssSetores" class="form-select form-select-sm shadow-sm" style="width: 100px; font-size: 0.75rem; background-color: rgba(255,255,255,0.8);"></select>
+              </div>
+              <div style="flex-grow: 1; overflow-y: auto; max-height: 250px; overflow-x: hidden; padding-right: 5px;">
+                <div id="chartCgrssSetores"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="row g-3">
+          <div class="col-md-12">
+            <div class="glass-subcard">
+              <div class="d-flex justify-content-between align-items-center mb-3">
+                <h6 class="mb-0 fw-bold">Registro de Causa e Ação</h6>
+                <button class="btn btn-glass btn-sm shadow-sm" onclick="abrirModalPA('CGRSS - Geração')">+ Novo Registro</button>
+              </div>
+              <div class="table-responsive">
+                <table class="table table-hover table-sm mb-0 align-middle" style="background: transparent; min-width: 900px;">
+                  <thead style="border-bottom: 1px solid rgba(0,0,0,0.1);">
+                    <tr class="text-muted" style="font-size: 0.80rem; text-transform: uppercase;">
+                      <th>Mês/Ano</th><th>Fato</th><th>Causa</th><th>Ações</th><th>Responsável</th><th>Prazo</th><th>Status</th>
+                    </tr>
+                  </thead>
+                  <tbody id="tabelaPlanosAcaoCgrssGeracao" style="font-size: 0.85rem; color: #4a5568;">
+                    <tr><td colspan="7" class="text-center text-muted py-3">Carregando...</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="indicator-block glass-panel">
+        <h4 class="indicator-title">2. Geração de Resíduo por Paciente-Dia e Benchmarking</h4>
+        <div class="row g-3 mb-3">
+          <div class="col-md-2">
+            <div class="glass-subcard d-flex flex-column justify-content-center align-items-center text-center position-relative" style="padding: 0.5rem;">
+              <div id="alertaMetaKgPd" class="position-absolute" style="top: 10px; right: 10px; display: none;">
+                <span id="iconeAlertaKgPd" class="spinner-grow spinner-grow-sm" role="status" aria-hidden="true"></span>
+              </div>
+              <div class="kpi-label mt-2" style="font-size: 0.75rem; line-height: 1.2;">Resultado no<br>último período</div>
+              <div id="chartKpiKgPd" style="margin-top: -15px;"></div>
+              <div id="lblMesKgPd" class="text-muted fw-bold" style="font-size: 0.85rem; margin-top: -15px; z-index: 2;"></div>
+            </div>
+          </div>
+          <div class="col-md-5">
+            <div class="glass-subcard d-flex flex-column" style="min-height: 260px; padding: 1rem;">
+              <div class="d-flex flex-column mb-1">
+                 <span class="kpi-label mb-0" style="font-size: 0.85rem;">Série Temporal: Evolução Kg/PD</span>
+                 <span class="text-muted" style="font-size: 0.65rem; font-style: italic;">Comparativo: Lixo Comum vs Lixo Hospitalar</span>
+              </div>
+              <div id="chartCgrssKgPd" style="flex-grow: 1;"></div>
+            </div>
+          </div>
+          <div class="col-md-5">
+            <div class="glass-subcard d-flex flex-column" style="min-height: 260px; padding: 1rem;">
+              <div class="d-flex flex-column mb-1">
+                 <span class="kpi-label mb-0" style="font-size: 0.85rem;">Ranking: Kg/PD por Setor</span>
+                 <span class="text-muted" style="font-size: 0.65rem; font-style: italic;">Baseado no último mês com dados de Paciente-Dia</span>
+              </div>
+              <div style="flex-grow: 1; overflow-y: auto; max-height: 210px; overflow-x: hidden; padding-right: 5px;">
+                <div id="chartBenchKgPd"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="row g-3">
+          <div class="col-md-12">
+            <div class="glass-subcard">
+              <div class="d-flex justify-content-between align-items-center mb-3">
+                <h6 class="mb-0 fw-bold">Registro de Causa e Ação</h6>
+                <button class="btn btn-glass btn-sm shadow-sm" onclick="abrirModalPA('CGRSS - Kg/PD')">+ Novo Registro</button>
+              </div>
+              <div class="table-responsive">
+                <table class="table table-hover table-sm mb-0 align-middle" style="background: transparent; min-width: 900px;">
+                  <thead style="border-bottom: 1px solid rgba(0,0,0,0.1);">
+                    <tr class="text-muted" style="font-size: 0.80rem; text-transform: uppercase;">
+                      <th>Mês/Ano</th><th>Fato</th><th>Causa</th><th>Ações</th><th>Responsável</th><th>Prazo</th><th>Status</th>
+                    </tr>
+                  </thead>
+                  <tbody id="tabelaPlanosAcaoCgrssKgPd" style="font-size: 0.85rem; color: #4a5568;">
+                    <tr><td colspan="7" class="text-center text-muted py-3">Carregando...</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</div>

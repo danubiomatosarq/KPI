@@ -1,0 +1,199 @@
+<script>
+  var dadosBaseCGRSS = null;
+  var chartCgrssSetoresObj = null;
+
+  function carregarDadosCGRSS() {
+    google.script.run
+      .withFailureHandler(function(erro) {
+        alert("Erro no Módulo CGRSS: " + erro.message);
+      })
+      .withSuccessHandler(function(dados) {
+        if (!dados || dados.meses.length === 0) return;
+        dadosBaseCGRSS = dados;
+        let ultimoMes = dados.meses[dados.meses.length - 1];
+
+        // =====================================
+        // PAINEL 1: GERAÇÃO, COMPOSIÇÃO, CUSTO E RETORNO
+        // =====================================
+        document.getElementById('kpiCgrssGeracao').innerText = dados.kpiGeracao.toLocaleString('pt-BR', {minimumFractionDigits: 1});
+        document.getElementById('kpiCustoCgrss').innerText = "R$ " + dados.kpiCusto.toLocaleString('pt-BR', {minimumFractionDigits: 2});
+        
+        // Novo Card de Retorno Financeiro
+        document.getElementById('kpiRetornoCgrss').innerText = "R$ " + dados.kpiRetorno.toLocaleString('pt-BR', {minimumFractionDigits: 2});
+
+        // 1A. Gráfico Misto (Linhas: Geração e Custo)
+        var optMisto = {
+          series: [
+            { name: 'Geração (Kg)', type: 'line', data: dados.geracao },
+            { name: 'Custo (R$)', type: 'line', data: dados.custo }
+          ],
+          chart: { type: 'line', height: 260, toolbar: { show: false }, fontFamily: 'Segoe UI, sans-serif' },
+          colors: ['#00ACC1', '#9C27B0'],
+          stroke: { curve: 'smooth', width: [3, 3] },
+          yaxis: [
+            { title: { text: 'Quilos (Kg)', style: { fontSize: '10px', color: '#00ACC1', fontWeight: 600 } }, labels: { style: { colors: '#00ACC1', fontSize: '10px' } } },
+            { opposite: true, title: { text: 'Custo (R$)', style: { fontSize: '10px', color: '#9C27B0', fontWeight: 600 } }, labels: { formatter: function(val) { return "R$ " + val.toLocaleString('pt-BR'); }, style: { colors: '#9C27B0', fontSize: '10px' } } }
+          ],
+          xaxis: { categories: dados.meses, axisBorder: { show: false }, axisTicks: { show: false }, labels: { rotate: -45, style: { fontSize: '9px', colors: '#666' } } },
+          dataLabels: { enabled: false },
+          legend: { position: 'top', fontSize: '10px' },
+          grid: { borderColor: 'rgba(0,0,0,0.05)', strokeDashArray: 4 }
+        };
+        new ApexCharts(document.querySelector("#chartCgrssMisto"), optMisto).render();
+
+        // 1B. Gráfico Rosca (Donut) - Proporção
+        var optProporcao = {
+          series: dados.proporcaoSeries,
+          labels: dados.proporcaoLabels,
+          chart: { type: 'donut', height: 260, fontFamily: 'Segoe UI, sans-serif' },
+          colors: ['#4CAF50', '#F44336', '#FF9800', '#9C27B0', '#FFEB3B', '#607D8B', '#2196F3'],
+          plotOptions: { pie: { donut: { size: '60%' } } },
+          dataLabels: { enabled: true, formatter: function (val) { return val.toFixed(1) + "%" }, dropShadow: { enabled: false } },
+          legend: { position: 'right', fontSize: '10px', markers: { radius: 12 } },
+          stroke: { show: false }
+        };
+        new ApexCharts(document.querySelector("#chartCgrssProporcao"), optProporcao).render();
+
+        // 1C. Evolução da Taxa de Reciclagem
+        var optReciclagemEvolucao = { 
+          series: [{ name: 'Taxa de Reciclagem (%)', type: 'area', data: dados.taxaReciclagem }], 
+          chart: { type: 'area', height: 200, toolbar: { show: false }, fontFamily: 'Segoe UI, sans-serif' },
+          colors: ['#4CAF50'], 
+          stroke: { curve: 'smooth', width: 3 },
+          fill: { type: 'gradient', gradient: { shadeIntensity: 1, opacityFrom: 0.4, opacityTo: 0.05, stops: [0, 100] } },
+          yaxis: { labels: { formatter: function(val) { return val + "%"; } } },
+          xaxis: { categories: dados.meses, axisBorder: { show: false }, axisTicks: { show: false }, labels: { rotate: -45, style: { fontSize: '9px', colors: '#666' } } },
+          dataLabels: { enabled: true, offsetY: -5, style: { fontSize: '9px', colors: ['#4CAF50'] }, formatter: function(val){return val+"%"}, background: { enabled: false } },
+          grid: { borderColor: 'rgba(0,0,0,0.05)', strokeDashArray: 4 }
+        };
+        new ApexCharts(document.querySelector("#chartCgrssReciclagem"), optReciclagemEvolucao).render();
+
+        // 1D. Ranking de Reciclagem por Setor
+        var alturaRank = dados.rankingRecicNomes.length * 25 + 40;
+        if (alturaRank < 160) alturaRank = 160;
+        
+        var optRankingRecic = {
+          series: [{ name: 'Reciclagem (%)', data: dados.rankingRecicValores }],
+          chart: { type: 'bar', height: alturaRank, toolbar: { show: false }, fontFamily: 'Segoe UI, sans-serif' },
+          colors: ['#8BC34A'],
+          plotOptions: { bar: { borderRadius: 4, horizontal: true, barHeight: '60%', dataLabels: { position: 'right' } } },
+          dataLabels: { enabled: true, textAnchor: 'start', offsetX: 10, style: { fontSize: '10px', colors: ['#333'] }, formatter: function(val){return val+"%"} },
+          xaxis: { categories: dados.rankingRecicNomes, labels: { show: false }, axisBorder: { show: false }, axisTicks: { show: false }, max: 100 },
+          yaxis: { labels: { style: { fontSize: '9px', fontWeight: 600 }, maxWidth: 150 } },
+          grid: { show: false }
+        };
+        document.querySelector("#chartRankingReciclagem").innerHTML = '';
+        if(dados.rankingRecicNomes.length > 0) {
+          new ApexCharts(document.querySelector("#chartRankingReciclagem"), optRankingRecic).render();
+        } else {
+          document.querySelector("#chartRankingReciclagem").innerHTML = '<div class="text-center text-muted mt-4" style="font-size: 0.8rem;">Sem dados para ranquear.</div>';
+        }
+
+        // 1E. Setores (Composição)
+        var selCgrssSetor = document.getElementById('filtroCgrssSetores');
+        var mesesDecrescente = dados.meses.slice().reverse();
+        mesesDecrescente.forEach(function(mes) { selCgrssSetor.appendChild(new Option(mes, mes)); });
+        selCgrssSetor.value = ultimoMes;
+        selCgrssSetor.addEventListener('change', function() { renderizarChartCgrssSetores(this.value); });
+        renderizarChartCgrssSetores(ultimoMes);
+
+        // =====================================
+        // PAINEL 2: GERAÇÃO KG / PD E BENCHMARKING
+        // =====================================
+        document.getElementById('lblMesKgPd').innerText = ultimoMes;
+        var metaKgPd = 3.0; // META SUGERIDA: < 3.0 Kg/PD
+        var atingiuMetaKgPd = dados.kpiKgPd <= metaKgPd;
+        var corKpiKgPd = atingiuMetaKgPd ? '#4CAF50' : '#F44336';
+        
+        var iconeAlertaKgPd = document.getElementById('iconeAlertaKgPd');
+        document.getElementById('alertaMetaKgPd').style.display = 'block';
+        iconeAlertaKgPd.className = atingiuMetaKgPd ? "spinner-grow spinner-grow-sm text-success" : "spinner-grow spinner-grow-sm text-danger";
+        iconeAlertaKgPd.title = atingiuMetaKgPd ? "Dentro da meta (<= 3.0)" : "Atenção: Acima da meta (> 3.0)";
+
+        var optKpiKgPd = {
+          series: [dados.kpiKgPd],
+          chart: { type: 'radialBar', height: 220, fontFamily: 'Segoe UI, sans-serif' },
+          plotOptions: { radialBar: { startAngle: -135, endAngle: 135, hollow: { size: '55%' }, dataLabels: { name: { show: true, fontSize: '10px', color: '#666', offsetY: 25 }, value: { show: true, fontSize: '22px', fontWeight: 'bold', color: '#333', formatter: function(val) { return val.toFixed(2); }, offsetY: -5 } }, min: 0, max: 6 } },
+          labels: ['Meta: < 3.0'], colors: [corKpiKgPd], stroke: { lineCap: 'round' }
+        };
+        new ApexCharts(document.querySelector("#chartKpiKgPd"), optKpiKgPd).render();
+
+        var optKgPdEvolucao = { 
+          series: [
+            { name: 'Total (Kg/PD)', type: 'line', data: dados.kgPd },
+            { name: 'Hospitalar (Kg/PD)', type: 'line', data: dados.kgPdInfectante },
+            { name: 'Comum (Kg/PD)', type: 'line', data: dados.kgPdComum }
+          ], 
+          chart: { type: 'line', height: 220, toolbar: { show: false }, fontFamily: 'Segoe UI, sans-serif' },
+          colors: ['#F44336', '#FF9800', '#4CAF50'], 
+          stroke: { curve: 'smooth', width: [3, 2, 2], dashArray: [0, 4, 4] },
+          xaxis: { categories: dados.meses, axisBorder: { show: false }, axisTicks: { show: false }, labels: { rotate: -45, style: { fontSize: '9px', colors: '#666' } } },
+          yaxis: { labels: { style: { fontSize: '9px' } } },
+          dataLabels: { enabled: false },
+          legend: { position: 'top', fontSize: '10px' },
+          grid: { borderColor: 'rgba(0,0,0,0.05)', strokeDashArray: 4 }
+        };
+        document.querySelector("#chartCgrssKgPd").innerHTML = '';
+        new ApexCharts(document.querySelector("#chartCgrssKgPd"), optKgPdEvolucao).render();
+
+        var alturaBench = dados.benchKgPdNomes.length * 25 + 40;
+        if (alturaBench < 200) alturaBench = 200;
+        
+        var optBenchKgPd = {
+          series: [{ name: 'Kg / Paciente-Dia', data: dados.benchKgPdValores }],
+          chart: { type: 'bar', height: alturaBench, toolbar: { show: false }, fontFamily: 'Segoe UI, sans-serif' },
+          colors: ['#00BCD4'],
+          plotOptions: { bar: { borderRadius: 4, horizontal: true, barHeight: '60%', dataLabels: { position: 'right' } } },
+          dataLabels: { enabled: true, textAnchor: 'start', offsetX: 10, style: { fontSize: '10px', colors: ['#333'] } },
+          xaxis: { categories: dados.benchKgPdNomes, labels: { show: false }, axisBorder: { show: false }, axisTicks: { show: false } },
+          yaxis: { labels: { style: { fontSize: '9px', fontWeight: 600 }, maxWidth: 150 } },
+          grid: { show: false }
+        };
+        document.querySelector("#chartBenchKgPd").innerHTML = '';
+        if(dados.benchKgPdNomes.length > 0) {
+          new ApexCharts(document.querySelector("#chartBenchKgPd"), optBenchKgPd).render();
+        } else {
+          document.querySelector("#chartBenchKgPd").innerHTML = '<div class="text-center text-muted mt-5" style="font-size: 0.8rem;">Sem dados cruzados de Paciente-Dia para ranquear.</div>';
+        }
+
+      }) // fim do withSuccessHandler
+      .getDadosCGRSS();
+  }
+
+  function renderizarChartCgrssSetores(mes) {
+    if(!dadosBaseCGRSS.detalhesSetor[mes]) return;
+    var dadosMes = dadosBaseCGRSS.detalhesSetor[mes];
+
+    var alturaSetores = dadosMes.nomes.length * 30 + 50;
+    if (alturaSetores < 200) alturaSetores = 200;
+
+    var optSetores = {
+      series: [
+        { name: 'Comum', data: dadosMes.comum },
+        { name: 'Infectante', data: dadosMes.infectante },
+        { name: 'Perfuro', data: dadosMes.perfuro },
+        { name: 'Químico', data: dadosMes.quimico },
+        { name: 'Lâmpadas', data: dadosMes.lampadas },
+        { name: 'Eletrônico', data: dadosMes.eletronico },
+        { name: 'Reciclável', data: dadosMes.reciclavel }
+      ],
+      chart: { type: 'bar', height: alturaSetores, stacked: true, toolbar: { show: false }, fontFamily: 'Segoe UI, sans-serif' },
+      colors: ['#4CAF50', '#F44336', '#FF9800', '#9C27B0', '#FFEB3B', '#607D8B', '#2196F3'],
+      plotOptions: { bar: { borderRadius: 2, horizontal: true, barHeight: '70%', dataLabels: { total: { enabled: true, offsetX: 10, style: { fontSize: '10px', fontWeight: 800 }, formatter: function(val) { return val.toFixed(1) + " kg" } } } } },
+      dataLabels: { enabled: false }, 
+      stroke: { width: 1, colors: ['#fff'] },
+      xaxis: { categories: dadosMes.nomes, labels: { show: false }, axisBorder: { show: false }, axisTicks: { show: false } },
+      yaxis: { labels: { style: { fontSize: '9px', fontWeight: 600 }, maxWidth: 150 } },
+      legend: { position: 'bottom', fontSize: '10px', markers: { radius: 12 } },
+      grid: { show: false },
+      tooltip: { y: { formatter: function (val) { return val + " Kg" } } }
+    };
+
+    if (chartCgrssSetoresObj) { chartCgrssSetoresObj.destroy(); }
+    chartCgrssSetoresObj = new ApexCharts(document.querySelector("#chartCgrssSetores"), optSetores);
+    chartCgrssSetoresObj.render();
+  }
+  
+  // Inicializa os dados do CGRSS junto com a página
+  window.addEventListener('load', carregarDadosCGRSS);
+</script>

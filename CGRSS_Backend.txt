@@ -1,0 +1,262 @@
+var ID_PLANILHA_CGRSS = '10SfpMy0FoY7v5po-RKXx3r-Xbwr-LtnyoTvOw1I-RzI';
+
+function getDadosCGRSS() {
+  const ssCgrss = SpreadsheetApp.openById(ID_PLANILHA_CGRSS);
+  const sheetRateio = ssCgrss.getSheetByName('REGISTROS_RATEIO');
+  const ssPD = SpreadsheetApp.openById(SPREADSHEET_ID);
+  const sheetPD = ssPD.getSheetByName('Paciente/dia');
+
+  const mapaSetoresCGRSS = {
+    "UCE I-UNIDADE DE CUIDADOS ESPECIAIS": "UCE",
+    "UCE II-UNIDADE DE CUIDADOS ESPECIAIS": "UCE",
+    "CLINICA MÉDICA II": "CLINICA MÉDICA 02",
+    "CLÍNICA MÉDICA II": "CLINICA MÉDICA 02",
+    "CLINICA MÉDICA I": "CLINICA MÉDICA 01",
+    "CLÍNICA MÉDICA I": "CLINICA MÉDICA 01",
+    "CLÍNICA TRAUMATO-ORTOPEDIA": "TRAUMATO-ORTOPEDIA",
+    "CLINICA TRAUMATO-ORTOPEDIA": "TRAUMATO-ORTOPEDIA",
+    "CLINICA CIRÚRGICA I": "CLINICA CIRÚRGICA 01",
+    "CLÍNICA CIRÚRGICA I": "CLINICA CIRÚRGICA 01",
+    "CLÍNICA CIRÚRGICA II": "CLINICA CIRÚRGICA 2",
+    "CLINICA CIRÚRGICA II": "CLINICA CIRÚRGICA 2",
+    "UTI ADULTO I": "UTI 1",
+    "UTI ADULTO II": "UTI 2",
+    "UTI ADULTO III": "UTI 3",
+    "UTI ADULTO IV": "UTI 4",
+    "UTI V": "UTI 5",
+    "AVC AGUDO": "AVC"
+  };
+
+  // Formatador Universal de Data (Garante MM/YYYY)
+  function padronizarMesAno(valor) {
+    if (!valor) return "";
+    if (valor instanceof Date) {
+      let m = valor.getMonth() + 1;
+      return (m < 10 ? '0' : '') + m + '/' + valor.getFullYear();
+    }
+    let str = String(valor).trim().toUpperCase();
+    let partes = str.split(/[-/]/);
+    if (partes.length >= 2) {
+       let p1 = partes[0], p2 = partes[1];
+       let mes = "", ano = "";
+       if (partes.length >= 3) {
+          mes = p2.replace(/\D/g, '').padStart(2, '0');
+          ano = partes[2].replace(/\D/g, '');
+       } else {
+          mes = p1.replace(/\D/g, '').padStart(2, '0');
+          ano = p2.replace(/\D/g, '');
+          if (mes === "00" || mes === "") {
+             let mesNomes = {"JAN":"01","FEV":"02","MAR":"03","ABR":"04","MAI":"05","JUN":"06","JUL":"07","AGO":"08","SET":"09","OUT":"10","NOV":"11","DEZ":"12"};
+             mes = mesNomes[p1.substring(0,3)] || "01";
+          }
+       }
+       if(ano.length === 2) ano = "20" + ano;
+       if(mes.length === 2 && ano.length === 4) return mes + '/' + ano;
+    }
+    return str;
+  }
+
+  // 1. Ler Paciente/Dia (Lê o Total e também o Setor para o Benchmarking)
+  let pdTotalMes = {};
+  let pdMesSetor = {};
+  if (sheetPD) {
+    const dataPD = sheetPD.getDataRange().getValues();
+    dataPD.shift();
+    dataPD.forEach(row => {
+      let setorCru = String(row[0]).trim().toUpperCase();
+      let setorNorm = mapaSetoresCGRSS[setorCru] || setorCru;
+      let pd = Number(row[1]);
+      let mesAno = row[2];
+      
+      if (!isNaN(pd) && mesAno !== "") {
+        let rotuloMes = padronizarMesAno(mesAno);
+        
+        // Soma o Total
+        pdTotalMes[rotuloMes] = (pdTotalMes[rotuloMes] || 0) + pd;
+        
+        // Separa por Setor para o Ranking
+        if (!pdMesSetor[rotuloMes]) pdMesSetor[rotuloMes] = {};
+        pdMesSetor[rotuloMes][setorNorm] = (pdMesSetor[rotuloMes][setorNorm] || 0) + pd;
+      }
+    });
+  }
+
+  // 2. Ler Registros CGRSS
+  let cgrssMes = {};
+  let cgrssSetorMes = {};
+  if (sheetRateio) {
+    const dataRateio = sheetRateio.getDataRange().getValues();
+    dataRateio.shift();
+    dataRateio.forEach(row => {
+      let dataRef = row[1]; 
+      let setorCru = String(row[3]).trim().toUpperCase(); 
+      let setorNorm = mapaSetoresCGRSS[setorCru] || setorCru; 
+      
+      let comum = Number(String(row[4]).replace(',','.')) || 0;
+      let infectante = Number(String(row[5]).replace(',','.')) || 0;
+      let perfuro = Number(String(row[6]).replace(',','.')) || 0;
+      let quimico = Number(String(row[7]).replace(',','.')) || 0;
+      let lampadas = Number(String(row[8]).replace(',','.')) || 0;
+      let eletronico = Number(String(row[9]).replace(',','.')) || 0;
+      let reciclavel = Number(String(row[10]).replace(',','.')) || 0;
+
+      let totalGerado = comum + infectante + perfuro + quimico + lampadas + eletronico + reciclavel;
+      let totalSegregado = comum + reciclavel;
+
+      if (totalGerado > 0 && dataRef !== "") {
+        let rotuloMes = padronizarMesAno(dataRef);
+
+        if (!cgrssMes[rotuloMes]) cgrssMes[rotuloMes] = { gerado: 0, segregado: 0 };
+        cgrssMes[rotuloMes].gerado += totalGerado;
+        cgrssMes[rotuloMes].segregado += totalSegregado;
+
+        if (!cgrssSetorMes[rotuloMes]) cgrssSetorMes[rotuloMes] = {};
+        if (!cgrssSetorMes[rotuloMes][setorNorm]) {
+          cgrssSetorMes[rotuloMes][setorNorm] = { total: 0, comum: 0, infectante: 0, perfuro: 0, quimico: 0, lampadas: 0, eletronico: 0, reciclavel: 0 };
+        }
+        
+        cgrssSetorMes[rotuloMes][setorNorm].total += totalGerado;
+        cgrssSetorMes[rotuloMes][setorNorm].comum += comum;
+        cgrssSetorMes[rotuloMes][setorNorm].infectante += infectante;
+        cgrssSetorMes[rotuloMes][setorNorm].perfuro += perfuro;
+        cgrssSetorMes[rotuloMes][setorNorm].quimico += quimico;
+        cgrssSetorMes[rotuloMes][setorNorm].lampadas += lampadas;
+        cgrssSetorMes[rotuloMes][setorNorm].eletronico += eletronico;
+        cgrssSetorMes[rotuloMes][setorNorm].reciclavel += reciclavel;
+      }
+    });
+  }
+
+  // 3. Formatação Final e Cálculos
+  let chavesOrdenadas = Object.keys(cgrssMes).sort((a, b) => {
+    let [mesA, anoA] = a.split('/'); let [mesB, anoB] = b.split('/');
+    return (anoA + mesA).localeCompare(anoB + mesB);
+  });
+
+  let historicoMesesFinal = [];
+  let geracaoEvolucao = [];
+  let kgPdEvolucao = [];
+  let kgPdInfectanteEvolucao = [];
+  let kgPdComumEvolucao = [];
+  let taxaReciclagemEvolucao = [];
+  let retornoEvolucao = [];
+  let custoEvolucao = [];
+  let detalhesSetor = {};
+  let proporcaoAtual = [];
+  let benchKgPdSetorNomes = [];
+  let benchKgPdSetorValores = [];
+  let rankingRecicNomes = [];
+  let rankingRecicValores = [];
+
+  chavesOrdenadas.forEach(mes => {
+    historicoMesesFinal.push(mes);
+    let gerado = cgrssMes[mes].gerado;
+    
+    let pd = 0;
+    if (pdMesSetor[mes]) {
+      let setoresDesteMes = Object.keys(cgrssSetorMes[mes]);
+      setoresDesteMes.forEach(setorNorm => { pd += (pdMesSetor[mes][setorNorm] || 0); });
+      if (pd === 0) { Object.values(pdMesSetor[mes]).forEach(val => pd += val); }
+    }
+
+    geracaoEvolucao.push(Number(gerado.toFixed(1)));
+    kgPdEvolucao.push(pd > 0 ? Number((gerado / pd).toFixed(2)) : 0);
+
+    let sumComum = 0, sumInfect = 0, sumPerf = 0, sumQuim = 0, sumLamp = 0, sumElet = 0, sumRecic = 0;
+    
+    let setoresArr = Object.keys(cgrssSetorMes[mes]).map(s => { return { nome: s, ...cgrssSetorMes[mes][s] } });
+    setoresArr.sort((a, b) => b.total - a.total);
+    
+    let rankingSetor = [];
+    let rankingReciclagem = [];
+
+    setoresArr.forEach(setor => {
+      sumComum += setor.comum; sumInfect += setor.infectante; sumPerf += setor.perfuro;
+      sumQuim += setor.quimico; sumLamp += setor.lampadas; sumElet += setor.eletronico; sumRecic += setor.reciclavel;
+
+      // Ranking de Paciente-Dia
+      let pdDoSetor = pdMesSetor[mes] ? (pdMesSetor[mes][setor.nome] || 0) : 0;
+      if (pdDoSetor > 0 && setor.total > 0) {
+        rankingSetor.push({ nome: setor.nome, valor: Number((setor.total / pdDoSetor).toFixed(2)) });
+      }
+
+      // Ranking de Taxa de Reciclagem por Setor
+      let baseReciclagem = setor.comum + setor.reciclavel;
+      if (baseReciclagem > 0) {
+        let taxaRecicSetor = (setor.reciclavel / baseReciclagem) * 100;
+        rankingReciclagem.push({ nome: setor.nome, valor: Number(taxaRecicSetor.toFixed(1)) });
+      }
+    });
+
+    if (rankingSetor.length > 0) {
+      rankingSetor.sort((a, b) => b.valor - a.valor);
+      benchKgPdSetorNomes = rankingSetor.map(r => r.nome);
+      benchKgPdSetorValores = rankingSetor.map(r => r.valor);
+    }
+
+    if (rankingReciclagem.length > 0) {
+      rankingReciclagem.sort((a, b) => b.valor - a.valor);
+      rankingRecicNomes = rankingReciclagem.map(r => r.nome);
+      rankingRecicValores = rankingReciclagem.map(r => r.valor);
+    }
+
+    let kgInfectanteEPerfuro = sumInfect + sumPerf;
+    let kgComumEReciclavel = sumComum + sumRecic;
+    kgPdInfectanteEvolucao.push(pd > 0 ? Number((kgInfectanteEPerfuro / pd).toFixed(2)) : 0);
+    kgPdComumEvolucao.push(pd > 0 ? Number((kgComumEReciclavel / pd).toFixed(2)) : 0);
+
+    let custoComum = sumComum * 2.80;
+    let custoHosp = (sumInfect + sumPerf) * 3.95; 
+    let custoQuim = sumQuim * 3.70;
+    let custoTotal = custoComum + custoHosp + custoQuim;
+    custoEvolucao.push(Number(custoTotal.toFixed(2)));
+
+    // NOVOS CÁLCULOS: Taxa de Reciclagem e Retorno
+    let taxaReciclagemMes = (sumComum + sumRecic) > 0 ? (sumRecic / (sumComum + sumRecic)) * 100 : 0;
+    taxaReciclagemEvolucao.push(Number(taxaReciclagemMes.toFixed(1)));
+
+    // R$ 2.80 economizado do tratamento + R$ 3.00 da venda
+    let retornoMes = sumRecic * 5.80; 
+    retornoEvolucao.push(Number(retornoMes.toFixed(2)));
+
+    if (mes === chavesOrdenadas[chavesOrdenadas.length - 1]) {
+      proporcaoAtual = [
+        Number(sumComum.toFixed(1)), Number(sumInfect.toFixed(1)), Number(sumPerf.toFixed(1)),
+        Number(sumQuim.toFixed(1)), Number(sumLamp.toFixed(1)), Number(sumElet.toFixed(1)), Number(sumRecic.toFixed(1))
+      ];
+    }
+
+    detalhesSetor[mes] = {
+      nomes: setoresArr.map(x => x.nome),
+      comum: setoresArr.map(x => Number(x.comum.toFixed(1))),
+      infectante: setoresArr.map(x => Number(x.infectante.toFixed(1))),
+      perfuro: setoresArr.map(x => Number(x.perfuro.toFixed(1))),
+      quimico: setoresArr.map(x => Number(x.quimico.toFixed(1))),
+      lampadas: setoresArr.map(x => Number(x.lampadas.toFixed(1))),
+      eletronico: setoresArr.map(x => Number(x.eletronico.toFixed(1))),
+      reciclavel: setoresArr.map(x => Number(x.reciclavel.toFixed(1)))
+    };
+  });
+
+  return {
+    meses: historicoMesesFinal,
+    geracao: geracaoEvolucao,
+    kgPd: kgPdEvolucao,
+    kgPdInfectante: kgPdInfectanteEvolucao,
+    kgPdComum: kgPdComumEvolucao,
+    benchKgPdNomes: benchKgPdSetorNomes,
+    benchKgPdValores: benchKgPdSetorValores,
+    taxaReciclagem: taxaReciclagemEvolucao,
+    retorno: retornoEvolucao,
+    rankingRecicNomes: rankingRecicNomes,
+    rankingRecicValores: rankingRecicValores,
+    custo: custoEvolucao,
+    detalhesSetor: detalhesSetor,
+    proporcaoLabels: ['Comum', 'Infectante', 'Perfuro Cortante', 'Químico', 'Lâmpadas', 'Eletrônico', 'Reciclável'],
+    proporcaoSeries: proporcaoAtual,
+    kpiGeracao: geracaoEvolucao.length > 0 ? geracaoEvolucao[geracaoEvolucao.length - 1] : 0,
+    kpiKgPd: kgPdEvolucao.length > 0 ? kgPdEvolucao[kgPdEvolucao.length - 1] : 0,
+    kpiRetorno: retornoEvolucao.length > 0 ? retornoEvolucao[retornoEvolucao.length - 1] : 0,
+    kpiCusto: custoEvolucao.length > 0 ? custoEvolucao[custoEvolucao.length - 1] : 0
+  };
+}

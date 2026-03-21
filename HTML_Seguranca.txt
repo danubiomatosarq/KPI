@@ -1,0 +1,157 @@
+<div class="accordion-item">
+  <h2 class="accordion-header" id="headingSeguranca">
+    <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#collapseSeguranca" aria-expanded="false" aria-controls="collapseSeguranca">
+      🛡️ Serviço: Segurança Patrimonial
+    </button>
+  </h2>
+  <div id="collapseSeguranca" class="accordion-collapse collapse" aria-labelledby="headingSeguranca" data-bs-parent="#painelAccordion">
+    <div class="accordion-body">
+      
+      <!-- KPI 1: OCORRÊNCIAS -->
+      <div class="indicator-block glass-panel">
+        <h4 class="indicator-title">1. Índice de Reincidência de Ocorrência</h4>
+        
+        <div class="row g-3 mb-3">
+          <div class="col-md-3">
+            <div class="glass-subcard d-flex flex-column justify-content-center align-items-center text-center shadow-sm" style="padding: 1.5rem; background: linear-gradient(135deg, rgba(255,255,255,0.8) 0%, rgba(255,235,238,0.6) 100%); border-left: 4px solid #F44336;">
+              <div class="kpi-label mt-1">Total Mês Atual</div>
+              <span class="kpi-value-large text-danger" id="kpiOcorrenciaAtual">...</span>
+              <div class="badge bg-danger bg-opacity-10 text-danger mt-2 rounded-pill">Ocorrências Registradas</div>
+            </div>
+          </div>
+          <div class="col-md-9">
+            <div class="glass-subcard d-flex flex-column" style="min-height: 250px; padding: 1rem;">
+              <span class="kpi-label mb-1">Evolução de Ocorrências (Série Temporal)</span>
+              <div id="chartEvolucaoOcorrencias" style="flex-grow: 1;"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Filtro e Subgráficos de Ocorrências -->
+        <div class="d-flex justify-content-between align-items-center mb-2 mt-4">
+          <h6 class="mb-0 fw-bold text-muted text-uppercase" style="font-size: 0.85rem;">Detalhamento do Período</h6>
+          <select id="filtroMesOcorrencia" class="form-select form-select-sm shadow-sm" style="width: 120px; background-color: rgba(255,255,255,0.8);"></select>
+        </div>
+
+        <div class="row g-3 mb-3">
+          <div class="col-md-5">
+            <div class="glass-subcard d-flex flex-column" style="min-height: 260px; padding: 1rem;">
+              <span class="kpi-label mb-1">Composição do Risco (Tipos)</span>
+              <div id="chartOcTipos" style="flex-grow: 1; display: flex; justify-content: center; align-items: center;"></div>
+            </div>
+          </div>
+          <div class="col-md-7">
+            <div class="glass-subcard d-flex flex-column" style="min-height: 260px; padding: 1rem;">
+              <span class="kpi-label mb-1">Top 5 Setores Mais Vulneráveis</span>
+              <div id="chartOcSetores" style="flex-grow: 1;"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="row g-3 mb-3">
+          <div class="col-md-5">
+            <div class="glass-subcard d-flex flex-column" style="min-height: 260px; padding: 1rem;">
+              <span class="kpi-label mb-1">Análise de Turno Crítico</span>
+              <div id="chartOcTurnos" style="flex-grow: 1; display: flex; justify-content: center; align-items: center;"></div>
+            </div>
+          </div>
+          <div class="col-md-7">
+            <div class="glass-subcard d-flex flex-column" style="min-height: 260px; padding: 1rem;">
+              <span class="kpi-label mb-1">Perfil do Envolvido</span>
+              <div id="chartOcEnvolvidos" style="flex-grow: 1;"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- KPI 2: BENS ATIVOS -->
+      <div class="indicator-block glass-panel">
+        <h4 class="indicator-title">2. Eficácia no Controle de Bens Ativos</h4>
+        
+        <div class="row g-3 mb-3">
+          <div class="col-md-3">
+            <div class="glass-subcard d-flex flex-column justify-content-center align-items-center text-center shadow-sm" style="padding: 1.5rem; background: linear-gradient(135deg, rgba(255,255,255,0.8) 0%, rgba(224,247,250,0.6) 100%); border-left: 4px solid #00BCD4;">
+              <div class="kpi-label mt-1">Total Movimentado</div>
+              <span class="kpi-value-large text-info" id="kpiBensAtual">...</span>
+              <div class="badge bg-info bg-opacity-10 text-info mt-2 rounded-pill">Eventos no Mês</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="d-flex justify-content-between align-items-center mb-2 mt-4">
+          <h6 class="mb-0 fw-bold text-muted text-uppercase" style="font-size: 0.85rem;">Detalhamento do Período</h6>
+          <select id="filtroMesBens" class="form-select form-select-sm shadow-sm" style="width: 120px; background-color: rgba(255,255,255,0.8);"></select>
+        </div>
+
+        <div class="row g-3 mb-3">
+          <div class="col-md-5">
+            <div class="glass-subcard d-flex flex-column" style="min-height: 260px; padding: 1rem;">
+              <span class="kpi-label mb-1">Motivos da Movimentação</span>
+              <div id="chartBensMotivos" style="flex-grow: 1; display: flex; justify-content: center; align-items: center;"></div>
+            </div>
+          </div>
+          <div class="col-md-7">
+            <div class="glass-subcard d-flex flex-column" style="min-height: 260px; padding: 1rem;">
+              <span class="kpi-label mb-1">Top Setores Solicitantes</span>
+              <div id="chartBensSetores" style="flex-grow: 1;"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- KPI 3: PRONTIDÃO -->
+      <div class="col-md-9">
+            <div class="glass-subcard d-flex flex-column" style="min-height: 250px; padding: 1rem;">
+              <span class="kpi-label mb-1">Eficácia de Liberação (%)</span>
+              <div id="chartEvolucaoBens" style="flex-grow: 1;"></div>
+            </div>
+          </div>
+
+      <div class="indicator-block glass-panel" style="margin-top: 50px;">
+        <h4 class="indicator-title">3. Índice de Prontidão (Simulados)</h4>
+        
+        <div class="row g-3 mb-3">
+          <div class="col-md-3">
+            <div class="glass-subcard d-flex flex-column justify-content-center align-items-center text-center shadow-sm" style="padding: 1rem; border-left: 4px solid #4CAF50;">
+              <div class="kpi-label mt-2">Prontidão Atual</div>
+              <div id="chartKpiProntidao" style="margin-top: -15px;"></div>
+            </div>
+          </div>
+          <div class="col-md-9">
+            <div class="glass-subcard d-flex flex-column" style="min-height: 250px; padding: 1rem;">
+              <span class="kpi-label mb-1">Evolução do Índice de Prontidão (%)</span>
+              <div id="chartEvolucaoProntidao" style="flex-grow: 1;"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="d-flex justify-content-between align-items-center mb-2 mt-4">
+          <h6 class="mb-0 fw-bold text-muted text-uppercase" style="font-size: 0.85rem;">Detalhamento dos Simulados</h6>
+          <select id="filtroMesProntidao" class="form-select form-select-sm shadow-sm" style="width: 120px; background-color: rgba(255,255,255,0.8);"></select>
+        </div>
+
+        <div class="row g-3 mb-3">
+          <div class="col-md-4">
+            <div class="glass-subcard d-flex flex-column" style="min-height: 260px; padding: 1rem;">
+              <span class="kpi-label mb-1">Distribuição de Resultados</span>
+              <div id="chartProntidaoRes" style="flex-grow: 1; display: flex; justify-content: center; align-items: center;"></div>
+            </div>
+          </div>
+          <div class="col-md-4">
+            <div class="glass-subcard d-flex flex-column" style="min-height: 260px; padding: 1rem;">
+              <span class="kpi-label mb-1">Taxa de Sucesso por Tipo (%)</span>
+              <div id="chartProntidaoTipos" style="flex-grow: 1;"></div>
+            </div>
+          </div>
+          <div class="col-md-4">
+            <div class="glass-subcard d-flex flex-column" style="min-height: 260px; padding: 1rem;">
+              <span class="kpi-label mb-1">Desempenho por Turno</span>
+              <div id="chartProntidaoTurnos" style="flex-grow: 1; display: flex; justify-content: center; align-items: center;"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</div>

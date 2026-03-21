@@ -1,0 +1,62 @@
+var SPREADSHEET_ID = '1eO7px-N9FFymDkQYlkKP_95oDaFJtp3dRepVVGjVP-U';
+var SPREADSHEET_PESO_ID = '1_w8iJ7WiTLt355GWJYq5v-fkXHumr676NPzb9hMeytM';
+var SPREADSHEET_CGRSS_ID = '10SFpMy0FoY7v5po-RKXx3r-Xbwr-LtnyoTvOw1I-Rzl';
+
+// Função Mágica: Permite injetar outros arquivos HTML dentro do Index
+function include(filename) {
+  return HtmlService.createHtmlOutputFromFile(filename).getContent();
+}
+
+function doGet() {
+  // Alterado para Template (permite usar a função include)
+  return HtmlService.createTemplateFromFile('Index')
+      .evaluate()
+      .setTitle('Painel de Indicadores')
+      .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
+}
+
+// ==========================================
+// DADOS DO PLANO DE AÇÃO (5W2H) - COMUM A TODAS AS SEÇÕES
+// ==========================================
+function salvarRegistroPlanoAcaoGAS(dados) {
+  const ss = SpreadsheetApp.openById(SPREADSHEET_ID);
+  const sheet = ss.getSheetByName('Planos_Acao');
+  const novaLinha = [
+    dados.mesAno, dados.fato, dados.causa, dados.acoes, dados.responsavel, dados.prazo, dados.status, new Date(), dados.indicador
+  ];
+  sheet.appendRow(novaLinha);
+  return true;
+}
+
+function getPlanosAcao() {
+  const ss = SpreadsheetApp.openById(SPREADSHEET_ID);
+  const sheet = ss.getSheetByName('Planos_Acao');
+  if (!sheet) return [];
+  const data = sheet.getDataRange().getValues();
+  data.shift(); 
+  
+  return data.map(row => {
+    let prazo = row[5];
+    let prazoFormatado = "";
+    if (prazo instanceof Date) {
+      let dia = String(prazo.getDate()).padStart(2, '0');
+      let mes = String(prazo.getMonth() + 1).padStart(2, '0');
+      let ano = prazo.getFullYear();
+      prazoFormatado = `${dia}/${mes}/${ano}`;
+    } else {
+      prazoFormatado = String(prazo);
+    }
+    
+    let mesAno = row[0];
+    if(String(mesAno).includes("-")) {
+      let partes = String(mesAno).split("-");
+      if(partes.length >= 2) mesAno = partes[1] + "/" + partes[0];
+    }
+
+    return {
+      mesAno: mesAno, fato: row[1], causa: row[2], acoes: row[3],
+      responsavel: row[4], prazo: prazoFormatado, status: row[6],
+      indicador: row[8] || '' // Lê a nova coluna "Indicador"
+    };
+  }).reverse();
+}

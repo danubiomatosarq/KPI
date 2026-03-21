@@ -1,0 +1,575 @@
+<script>
+  // ==========================================
+  // VARIÁVEIS GLOBAIS DA ROUPARIA
+  // ==========================================
+  var chartSetoresObj = null;
+  var chartProdutosObj = null;
+  var chartEnxovalObj = null;
+  var dadosBaseEnxoval = null;
+  
+  var dadosBaseDevolucao = null;
+  var chartMotivosObj = null;
+  var chartTopPecasObj = null;
+
+  var dadosBaseRotas = null;
+  var chartTurnosObj = null;
+  var chartDiasObj = null;
+
+  // ==========================================
+  // CARREGAMENTO INDICADOR 1 (ENXOVAL ENTREGUE)
+  // ==========================================
+  function carregarDadosIniciais() {
+    google.script.run
+      .withSuccessHandler(function(dados) {
+        dadosBaseEnxoval = dados; 
+        var meses = dados.historicoMeses;
+        var ultimoMes = meses[meses.length - 1];
+
+        // 1. Popula Selects em ordem decrescente
+        var selSetores = document.getElementById('filtroSetores');
+        var selLencois = document.getElementById('filtroLencois');
+        var mesesDecrescente = meses.slice().reverse();
+        
+        mesesDecrescente.forEach(function(mes) {
+          selSetores.appendChild(new Option(mes, mes));
+          selLencois.appendChild(new Option(mes, mes));
+        });
+        
+        selSetores.value = ultimoMes;
+        selLencois.value = ultimoMes;
+
+        selSetores.addEventListener('change', function() { renderizarGraficoSetores(this.value); });
+        selLencois.addEventListener('change', function() { renderizarGraficoLencois(this.value); });
+
+        renderizarKPIAtualEnxoval(ultimoMes);
+
+        var historicoEstaticoMeses = ['Jun/22', 'Jul/22', 'Ago/22', 'Set/22', 'Out/22', 'Nov/22', 'Dez/22', 'Jan/23', 'Fev/23', 'Mar/23', 'Abr/23', 'Mai/23', 'Jun/23', 'Jul/23', 'Ago/23', 'Set/23', 'Out/23', 'Nov/23', 'Dez/23', 'Jan/24', 'Fev/24', 'Mar/24', 'Abr/24', 'Mai/24', 'Jun/24', 'Jul/24', 'Ago/24', 'Set/24', 'Out/24', 'Nov/24', 'Dez/24', 'Jan/25', 'Fev/25', 'Mar/25', 'Abr/25', 'Mai/25', 'Jun/25', 'Jul/25', 'Ago/25', 'Set/25', 'Out/25', 'Nov/25', 'Dez/25'];
+        var historicoEstaticoValores = [30, 34, 54, 62, 72, 59, 67, 67, 60, 66, 65, 70, 57, 64, 64, 64, 64, 61, 61, 60, 60, 60, 59, 61, 55, 62, 61, 58, 57, 49, 50, 46, 38, 46, 47, 52, 55, 50, 52, 50, 47, 45, 44];
+        var mesesCombinados = historicoEstaticoMeses.concat(dados.historicoMeses);
+        var valoresCombinados = historicoEstaticoValores.concat(dados.historicoValores);
+
+        // 2. Mediana Móvel (Regra de 6 Pontos restaurada)
+        var serieMediana = [];
+        if (valoresCombinados.length > 0) {
+          var totalPontos = valoresCombinados.length;
+          var pontosIniciais = (historicoEstaticoValores.length >= 6) ? historicoEstaticoValores.slice(0, 6).sort((a,b)=>a-b) : valoresCombinados.slice(0, totalPontos).sort((a,b)=>a-b);
+          var m_meio = Math.floor(pontosIniciais.length / 2);
+          var medianaAtual = (pontosIniciais.length % 2 === 0) ? ((pontosIniciais[m_meio-1] + pontosIniciais[m_meio]) / 2) : pontosIniciais[m_meio];
+          for(let i=0; i<totalPontos; i++) serieMediana.push(Number(medianaAtual.toFixed(1)));
+
+          var runCountAcima = 0; var runCountAbaixo = 0;
+          for (let i = 0; i < totalPontos; i++) {
+            let valor_ponto = valoresCombinados[i]; let valor_mediana_ponto = serieMediana[i];
+            if (valor_ponto > valor_mediana_ponto) { runCountAcima++; runCountAbaixo = 0; } 
+            else if (valor_ponto < valor_mediana_ponto) { runCountAbaixo++; runCountAcima = 0; } 
+            else { runCountAcima = 0; runCountAbaixo = 0; }
+
+            if (runCountAcima === 6 || runCountAbaixo === 6) {
+              let pontosRun = valoresCombinados.slice(i - 5, i + 1).sort((a,b)=>a-b);
+              let me_meio = Math.floor(pontosRun.length / 2);
+              let novaMediana = (pontosRun.length % 2 === 0) ? ((pontosRun[me_meio-1] + pontosRun[me_meio]) / 2) : pontosRun[me_meio];
+              for(let j = i; j < totalPontos; j++){ serieMediana[j] = Number(novaMediana.toFixed(1)); }
+              runCountAcima = 0; runCountAbaixo = 0;
+            }
+          }
+        }
+
+        var optEnxoval = { 
+          ...commonLineOptions, 
+          series: [ { name: 'Entregue (%)', data: valoresCombinados }, { name: 'Mediana Móvel', data: serieMediana } ], 
+          dataLabels: { enabled: true, enabledOnSeries: [0], formatter: function(val) { return val + "%"; }, style: { fontSize: '10px', colors: ['#2b3445'] }, offsetY: -5, background: { enabled: true, foreColor: '#fff', padding: 4, borderRadius: 4, borderWidth: 0, opacity: 0.8 } },
+          colors: ['#4CAF50', '#FF9800'],
+          stroke: { curve: 'smooth', width: [3, 2], dashArray: [0, 6] },
+          yaxis: { min: 0, max: 100 }, 
+          xaxis: { categories: mesesCombinados, axisBorder: { show: false }, axisTicks: { show: false }, labels: { rotate: -45, style: { fontSize: '9px', colors: '#666' } } },
+          tooltip: { shared: true, intersect: false, custom: function({series, seriesIndex, dataPointIndex, w}) {
+              var dataLabel = mesesCombinados[dataPointIndex];
+              var htmlTooltip = '<div style="padding: 10px; font-size: 11px; max-width: 260px; white-space: normal !important; word-wrap: break-word;"><b style="font-size: 12px; color: #333;">Mês: ' + dataLabel + '</b><br/><span style="color: #4CAF50; font-weight: bold;">Entregue: ' + series[0][dataPointIndex] + '%</span><br/><span style="color: #FF9800; font-weight: bold;">Mediana Móvel: ' + series[1][dataPointIndex] + '%</span>';
+              if (dataLabel === '01/2026') { htmlTooltip += '<hr style="margin: 8px 0; border-top: 1px solid #ddd;"/><div style="color: #555; line-height: 1.4; white-space: normal !important;"><b>Nota Metodológica:</b> A partir deste mês, o numerador considera o total de peças recebidas e o denominador o total exigido em contrato.</div>'; }
+              return htmlTooltip + '</div>';
+          }},
+          annotations: { xaxis: [{ x: '01/2026', borderColor: '#775DD0', strokeDashArray: 4, label: { borderColor: '#775DD0', style: { color: '#fff', background: '#775DD0', fontSize: '10px' }, text: 'Mudança', orientation: 'horizontal' } }] }
+        };
+        if (chartEnxovalObj) { chartEnxovalObj.destroy(); }
+        chartEnxovalObj = new ApexCharts(document.querySelector("#chartEnxovalEntregue"), optEnxoval);
+        chartEnxovalObj.render();
+
+        renderizarGraficoSetores(ultimoMes);
+        renderizarGraficoLencois(ultimoMes);
+      })
+      .getDadosEnxovalEntregue();
+  }
+
+  function renderizarKPIAtualEnxoval(mes) {
+    var detalhes = dadosBaseEnxoval.detalhes[mes];
+    var atingiuMeta = detalhes.percentual >= 90;
+    var corKpi = atingiuMeta ? '#4CAF50' : '#F44336';
+    
+    document.getElementById('lblMesAtual').innerText = mes;
+    document.getElementById('alertaMeta').style.display = atingiuMeta ? 'none' : 'block';
+
+    var optKpi = {
+      series: [detalhes.percentual],
+      chart: { type: 'radialBar', height: 220, fontFamily: 'Segoe UI, sans-serif', sparkline: { enabled: true } },
+      plotOptions: { radialBar: { startAngle: -135, endAngle: 135, hollow: { size: '55%' }, track: { background: 'rgba(0,0,0,0.08)', strokeWidth: '100%' }, dataLabels: { name: { show: true, fontSize: '10px', color: '#666', offsetY: 25 }, value: { show: true, fontSize: '22px', fontWeight: 'bold', color: '#333', formatter: function (val) { return val + "%" }, offsetY: -5 } } } },
+      labels: ['Meta: 90%'], colors: [corKpi], stroke: { lineCap: 'round' }
+    };
+    if (window.chartKpiAtualObj) { window.chartKpiAtualObj.destroy(); }
+    window.chartKpiAtualObj = new ApexCharts(document.querySelector("#chartKpiAtual"), optKpi);
+    window.chartKpiAtualObj.render();
+  }
+
+  function renderizarGraficoSetores(mes) {
+    var detalhes = dadosBaseEnxoval.detalhes[mes];
+    var alturaSetores = detalhes.setoresNomes.length * 25 + 40;
+    if (alturaSetores < 230) alturaSetores = 230;
+
+    var optSetores = { 
+      series: [{ name: 'Kits (%)', data: detalhes.setoresValores }], 
+      chart: { type: 'bar', height: alturaSetores, toolbar: { show: false }, background: 'transparent', fontFamily: 'Segoe UI, sans-serif' }, 
+      colors: ['#2196F3'], plotOptions: { bar: { borderRadius: 4, horizontal: true, barHeight: '60%' } }, 
+      dataLabels: { enabled: true, textAnchor: 'start', style: { colors: ['#333'], fontSize: '10px' }, formatter: function (val) { return val + '%'; }, offsetX: 0 }, 
+      xaxis: { categories: detalhes.setoresNomes, labels: { show: false }, axisBorder: { show: false }, axisTicks: { show: false } }, 
+      yaxis: { labels: { style: { fontSize: '10px', fontWeight: 600 }, maxWidth: 150 } }, grid: { show: false } 
+    };
+    if (chartSetoresObj) { chartSetoresObj.destroy(); }
+    chartSetoresObj = new ApexCharts(document.querySelector("#chartSetores"), optSetores);
+    chartSetoresObj.render();
+  }
+
+  function renderizarGraficoLencois(mes) {
+    var detalhes = dadosBaseEnxoval.detalhes[mes];
+    var optLencol = { 
+      series: [{ name: 'Lençóis (%)', data: detalhes.lencolValores }], 
+      chart: { type: 'bar', height: 260, toolbar: { show: false }, background: 'transparent', fontFamily: 'Segoe UI, sans-serif' }, 
+      colors: ['#9C27B0'], plotOptions: { bar: { borderRadius: 4, horizontal: false, columnWidth: '70%', dataLabels: { position: 'top' } } }, 
+      dataLabels: { enabled: true, style: { colors: ['#333'], fontSize: '9px' }, formatter: function (val) { return val + '%'; }, offsetY: -20 }, 
+      xaxis: { categories: detalhes.lencolNomes, labels: { show: true, rotate: -45, style: { fontSize: '8px', fontWeight: 600 }, trim: true, hideOverlappingLabels: false }, axisBorder: { show: false }, axisTicks: { show: false } }, 
+      yaxis: { labels: { show: false } }, grid: { show: false } 
+    };
+    if (chartProdutosObj) { chartProdutosObj.destroy(); }
+    chartProdutosObj = new ApexCharts(document.querySelector("#chartProdutos"), optLencol);
+    chartProdutosObj.render();
+  }
+
+  // ==========================================
+  // CARREGAMENTO INDICADOR 3 (ENXOVAL DEVOLVIDO)
+  // ==========================================
+  function carregarDadosEnxovalDevolvido() {
+    google.script.run
+      .withSuccessHandler(function(dados) {
+        if (!dados || dados.meses.length === 0) return;
+        dadosBaseDevolucao = dados;
+        
+        let ultimoMes = dados.meses[dados.meses.length - 1];
+        let kpiVal = dados.kpiAtual;
+
+        // Popula Selects (Mês mais atual primeiro - Ordenação Cronológica Real)
+        var selMotivos = document.getElementById('filtroMotivos');
+        var selTopPecas = document.getElementById('filtroTopPecas');
+        
+        var mesesDinamicosDecrescente = Object.keys(dados.detalhes).sort(function(a, b) {
+          var valA = a.split('/')[1] + a.split('/')[0];
+          var valB = b.split('/')[1] + b.split('/')[0];
+          return valB.localeCompare(valA);
+        });
+
+        selMotivos.innerHTML = '';
+        selTopPecas.innerHTML = '';
+
+        mesesDinamicosDecrescente.forEach(function(mes) {
+          selMotivos.appendChild(new Option(mes, mes));
+          selTopPecas.appendChild(new Option(mes, mes));
+        });
+        
+        let mesSelecionadoInicial = mesesDinamicosDecrescente[0]; // Seleciona o mais recente real
+        if (mesSelecionadoInicial) {
+          selMotivos.value = mesSelecionadoInicial;
+          selTopPecas.value = mesSelecionadoInicial;
+        }
+
+        selMotivos.addEventListener('change', function() { renderizarGraficoMotivos(this.value); });
+        selTopPecas.addEventListener('change', function() { renderizarGraficoTopPecas(this.value); });
+
+        // 1. Gráfico Radial (Velocímetro) Fixo
+        document.getElementById('lblMesAtualDevolvido').innerText = ultimoMes;
+        var atingiuMeta = kpiVal < 5;
+        var corKpiDev = atingiuMeta ? '#4CAF50' : '#F44336';
+        
+        var divAlerta = document.getElementById('alertaMetaDevolvido');
+        var iconeAlerta = document.getElementById('iconeAlertaDevolvido');
+        divAlerta.style.display = 'block';
+        if (atingiuMeta) {
+          iconeAlerta.className = "spinner-grow spinner-grow-sm text-success";
+          iconeAlerta.title = "Dentro da meta (< 5%)";
+        } else {
+          iconeAlerta.className = "spinner-grow spinner-grow-sm text-danger";
+          iconeAlerta.title = "Atenção: Acima da meta (> 5%)";
+        }
+
+        var optKpiDev = {
+          series: [kpiVal],
+          chart: { type: 'radialBar', height: 220, fontFamily: 'Segoe UI, sans-serif', sparkline: { enabled: true } },
+          plotOptions: { radialBar: { startAngle: -135, endAngle: 135, hollow: { size: '55%' }, track: { background: 'rgba(0,0,0,0.08)', strokeWidth: '100%' }, dataLabels: { name: { show: true, fontSize: '10px', color: '#666', offsetY: 25 }, value: { show: true, fontSize: '22px', fontWeight: 'bold', color: '#333', formatter: function (val) { return String(val).replace('.', ',') + "%" }, offsetY: -5 } } } },
+          labels: ['Meta: < 5%'], colors: [corKpiDev], stroke: { lineCap: 'round' }
+        };
+        document.querySelector("#chartKpiDevolvido").innerHTML = '';
+        new ApexCharts(document.querySelector("#chartKpiDevolvido"), optKpiDev).render();
+
+        // 2. Gráfico de Linha (Série Temporal) Fixo
+        var optDevolvido = { 
+          ...commonLineOptions, 
+          series: [{ name: 'Taxa de Devolução (%)', data: dados.valores }], 
+          colors: ['#FF9800'], 
+          yaxis: { labels: { formatter: function(val) { return val + "%"; } } }, 
+          xaxis: { categories: dados.meses, axisBorder: { show: false }, axisTicks: { show: false }, labels: { rotate: -45, style: { fontSize: '9px', colors: '#666' } } },
+          dataLabels: { enabled: true, offsetY: -10, style: { fontSize: '10px', colors: ['#FF9800'] }, background: { enabled: false }, formatter: function(val) { return String(val).replace('.', ',') + "%"; } },
+          tooltip: { y: { formatter: function(val) { return val + "%"; } } }
+        };
+        document.querySelector("#chartEnxovalDevolvido").innerHTML = '';
+        new ApexCharts(document.querySelector("#chartEnxovalDevolvido"), optDevolvido).render();
+
+        if(mesSelecionadoInicial) {
+          renderizarGraficoMotivos(mesSelecionadoInicial);
+          renderizarGraficoTopPecas(mesSelecionadoInicial);
+        }
+      })
+      .getDadosEnxovalDevolvido();
+  }
+
+  function renderizarGraficoMotivos(mes) {
+    if(!dadosBaseDevolucao.detalhes[mes]) return;
+    var dadosMes = dadosBaseDevolucao.detalhes[mes];
+    
+    var optMotivos = {
+      series: dadosMes.motivosSeries,
+      labels: dadosMes.motivosLabels,
+      chart: { type: 'donut', height: 260, fontFamily: 'Segoe UI, sans-serif' },
+      colors: ['#8A2BE2', '#00BCD4', '#FF7043', '#4CAF50'],
+      plotOptions: {
+        pie: {
+          startAngle: -90, endAngle: 90, offsetY: 20,
+          donut: { size: '65%', labels: { show: true, name: { show: false }, value: { show: true, fontSize: '20px', fontWeight: 'bold', color: '#2b3445', formatter: function(val) { return val + " pçs" } } } }
+        }
+      },
+      grid: { padding: { bottom: -80 } },
+      dataLabels: { enabled: true, formatter: function (val) { return val.toFixed(1) + "%" }, dropShadow: { enabled: false } },
+      legend: { position: 'bottom', fontSize: '11px', markers: { radius: 12 } },
+      stroke: { show: false }
+    };
+    
+    if (chartMotivosObj) { chartMotivosObj.destroy(); }
+    chartMotivosObj = new ApexCharts(document.querySelector("#chartMotivoDevolucao"), optMotivos);
+    chartMotivosObj.render();
+  }
+
+  function renderizarGraficoTopPecas(mes) {
+    if(!dadosBaseDevolucao.detalhes[mes]) return;
+    var dadosMes = dadosBaseDevolucao.detalhes[mes];
+
+    var optTopPecas = {
+      series: [{ name: 'Quantidade Devolvida', data: dadosMes.topPecasSeries }],
+      chart: { type: 'bar', height: 230, toolbar: { show: false }, fontFamily: 'Segoe UI, sans-serif' },
+      colors: ['#9C27B0'],
+      plotOptions: { bar: { borderRadius: 4, horizontal: true, barHeight: '70%', dataLabels: { position: 'right' } } },
+      dataLabels: { enabled: true, textAnchor: 'start', offsetX: 10, style: { fontSize: '10px', colors: ['#333'] } },
+      xaxis: { categories: dadosMes.topPecasLabels, labels: { show: false }, axisBorder: { show: false }, axisTicks: { show: false } },
+      yaxis: { labels: { style: { fontSize: '9px', fontWeight: 600 }, maxWidth: 150 } },
+      grid: { show: false }
+    };
+
+    if (chartTopPecasObj) { chartTopPecasObj.destroy(); }
+    chartTopPecasObj = new ApexCharts(document.querySelector("#chartTopPecas"), optTopPecas);
+    chartTopPecasObj.render();
+  }
+
+  // ==========================================
+  // CARREGAMENTO INDICADOR 4 (CUSTO POR PD)
+  // ==========================================
+  function carregarDadosEficienciaCusto() {
+    google.script.run
+      .withSuccessHandler(function(dados) {
+        if(!dados.ultimoMes) return; 
+
+        document.getElementById('kpiCustoAtual').innerText = "R$ " + dados.kpiAtualCusto.toLocaleString('pt-BR', {minimumFractionDigits: 2});
+        document.getElementById('lblMesCusto').innerText = dados.ultimoMes;
+
+        var optEvolucao = { 
+          ...commonLineOptions, 
+          series: [{ name: 'Custo R$/PD', data: dados.evolucaoCusto }], 
+          colors: ['#F44336'], 
+          yaxis: { labels: { formatter: function(val) { return "R$ " + val.toFixed(2); } } },
+          xaxis: { categories: dados.meses, axisBorder: { show: false }, axisTicks: { show: false } },
+          dataLabels: { enabled: true, offsetY: -10, style: { fontSize: '10px', colors: ['#F44336'] }, background: { enabled: false } }
+        };
+        new ApexCharts(document.querySelector("#chartEvolucaoCusto"), optEvolucao).render();
+
+        var alturaBench = dados.benchNomes.length * 25 + 40;
+        if (alturaBench < 180) alturaBench = 180;
+
+        var optBench = {
+          series: [{ name: 'Kg/PD', data: dados.benchValores }],
+          chart: { type: 'bar', height: alturaBench, toolbar: { show: false }, background: 'transparent', fontFamily: 'Segoe UI, sans-serif' },
+          colors: ['#FF9800'],
+          plotOptions: { bar: { borderRadius: 4, horizontal: true, barHeight: '60%' } },
+          dataLabels: { enabled: true, textAnchor: 'start', style: { colors: ['#333'], fontSize: '10px' }, offsetX: 0 },
+          xaxis: { categories: dados.benchNomes, labels: { show: false }, axisBorder: { show: false }, axisTicks: { show: false } },
+          yaxis: { labels: { style: { fontSize: '9px', fontWeight: 600 }, maxWidth: 120 } },
+          grid: { show: false }
+        };
+        document.querySelector("#chartBenchmarking").innerHTML = '';
+        new ApexCharts(document.querySelector("#chartBenchmarking"), optBench).render();
+      })
+      .getDadosEficienciaCusto();
+  }
+
+  // ==========================================
+  // CARREGAMENTO INDICADOR 5 (ROTAS)
+  // ==========================================
+  function carregarDadosRotas() {
+    google.script.run
+      .withSuccessHandler(function(dados) {
+        if (!dados || dados.meses.length === 0) return;
+        dadosBaseRotas = dados;
+        
+        let ultimoMes = dados.meses[dados.meses.length - 1];
+        let kpiVal = dados.kpiAtual;
+
+        var selTurnos = document.getElementById('filtroTurnos');
+        var selDias = document.getElementById('filtroDiasSemana');
+        
+        var mesesDinamicos = Object.keys(dados.detalhes).sort(function(a, b) {
+          var valA = a.split('/')[1] + a.split('/')[0];
+          var valB = b.split('/')[1] + b.split('/')[0];
+          return valB.localeCompare(valA);
+        });
+
+        selTurnos.innerHTML = ''; selDias.innerHTML = '';
+        mesesDinamicos.forEach(function(mes) {
+          selTurnos.appendChild(new Option(mes, mes));
+          selDias.appendChild(new Option(mes, mes));
+        });
+
+        let mesSelecionadoInicial = mesesDinamicos[0];
+        if (mesSelecionadoInicial) {
+          selTurnos.value = mesSelecionadoInicial;
+          selDias.value = mesSelecionadoInicial;
+        }
+
+        selTurnos.addEventListener('change', function() { renderizarGraficoTurnos(this.value); });
+        selDias.addEventListener('change', function() { renderizarGraficoDias(this.value); });
+
+        document.getElementById('lblMesAtualRotas').innerText = ultimoMes;
+
+        // KPI Radial
+        var atingiuMeta = kpiVal >= 90;
+        var corKpiRotas = atingiuMeta ? '#4CAF50' : '#F44336';
+        
+        var divAlerta = document.getElementById('alertaMetaRotas');
+        var iconeAlerta = document.getElementById('iconeAlertaRotas');
+        divAlerta.style.display = 'block';
+        if (atingiuMeta) {
+          iconeAlerta.className = "spinner-grow spinner-grow-sm text-success";
+          iconeAlerta.title = "Dentro da meta (>= 90%)";
+        } else {
+          iconeAlerta.className = "spinner-grow spinner-grow-sm text-danger";
+          iconeAlerta.title = "Atenção: Abaixo da meta (< 90%)";
+        }
+
+        var optKpiRotas = {
+          series: [kpiVal],
+          chart: { type: 'radialBar', height: 220, fontFamily: 'Segoe UI, sans-serif', sparkline: { enabled: true } },
+          plotOptions: { radialBar: { startAngle: -135, endAngle: 135, hollow: { size: '55%' }, track: { background: 'rgba(0,0,0,0.08)', strokeWidth: '100%' }, dataLabels: { name: { show: true, fontSize: '10px', color: '#666', offsetY: 25 }, value: { show: true, fontSize: '22px', fontWeight: 'bold', color: '#333', formatter: function (val) { return String(val).replace('.', ',') + "%" }, offsetY: -5 } } } },
+          labels: ['Meta: 90%'], colors: [corKpiRotas], stroke: { lineCap: 'round' }
+        };
+        document.querySelector("#chartKpiRotas").innerHTML = '';
+        new ApexCharts(document.querySelector("#chartKpiRotas"), optKpiRotas).render();
+
+        // Série Temporal
+        var optEvolucaoRotas = { 
+          ...commonLineOptions, 
+          series: [{ name: 'Cumprimento (%)', data: dados.valores }], 
+          colors: ['#2196F3'], 
+          yaxis: { labels: { formatter: function(val) { return val + "%"; } }, min: 0, max: 100 }, 
+          xaxis: { categories: dados.meses, axisBorder: { show: false }, axisTicks: { show: false }, labels: { rotate: -45, style: { fontSize: '9px', colors: '#666' } } },
+          dataLabels: { enabled: true, offsetY: -10, style: { fontSize: '10px', colors: ['#2196F3'] }, background: { enabled: false }, formatter: function(val) { return String(val).replace('.', ',') + "%"; } },
+          tooltip: { y: { formatter: function(val) { return val + "%"; } } }
+        };
+        document.querySelector("#chartEvolucaoRotas").innerHTML = '';
+        new ApexCharts(document.querySelector("#chartEvolucaoRotas"), optEvolucaoRotas).render();
+
+        if (mesSelecionadoInicial) {
+          renderizarGraficoTurnos(mesSelecionadoInicial);
+          renderizarGraficoDias(mesSelecionadoInicial);
+        }
+      })
+      .getDadosRotas();
+  }
+
+  function renderizarGraficoTurnos(mes) {
+    if(!dadosBaseRotas.detalhes[mes]) return;
+    var dadosMes = dadosBaseRotas.detalhes[mes];
+
+    var optTurnos = {
+      series: dadosMes.turnosSeries,
+      labels: dadosMes.turnosLabels,
+      chart: { type: 'donut', height: 260, fontFamily: 'Segoe UI, sans-serif' },
+      colors: ['#FFC107', '#FF5722', '#3F51B5'], 
+      plotOptions: {
+        pie: {
+          startAngle: -90, endAngle: 90, offsetY: 20,
+          donut: { size: '65%', labels: { show: true, name: { show: false }, value: { show: true, fontSize: '20px', fontWeight: 'bold', color: '#2b3445', formatter: function(val) { return val + " falhas" } } } }
+        }
+      },
+      grid: { padding: { bottom: -80 } },
+      dataLabels: { enabled: true, dropShadow: { enabled: false } },
+      legend: { position: 'bottom', fontSize: '11px', markers: { radius: 12 } },
+      stroke: { show: false }
+    };
+
+    if (chartTurnosObj) { chartTurnosObj.destroy(); }
+    chartTurnosObj = new ApexCharts(document.querySelector("#chartTurnos"), optTurnos);
+    chartTurnosObj.render();
+  }
+
+  function renderizarGraficoDias(mes) {
+    if(!dadosBaseRotas.detalhes[mes]) return;
+    var dadosMes = dadosBaseRotas.detalhes[mes];
+
+    var optDias = {
+      series: [{ name: 'Falhas de Rota', data: dadosMes.diasSeries }],
+      chart: { type: 'bar', height: 230, toolbar: { show: false }, fontFamily: 'Segoe UI, sans-serif' },
+      colors: ['#F44336'], 
+      plotOptions: { bar: { borderRadius: 4, horizontal: true, barHeight: '70%', dataLabels: { position: 'right' } } },
+      dataLabels: { enabled: true, textAnchor: 'start', offsetX: 10, style: { fontSize: '10px', colors: ['#333'] } },
+      xaxis: { categories: dadosMes.diasLabels, labels: { show: false }, axisBorder: { show: false }, axisTicks: { show: false } },
+      yaxis: { labels: { style: { fontSize: '10px', fontWeight: 600 }, maxWidth: 150 } },
+      grid: { show: false }
+    };
+
+    if (chartDiasObj) { chartDiasObj.destroy(); }
+    chartDiasObj = new ApexCharts(document.querySelector("#chartDiasSemana"), optDias);
+    chartDiasObj.render();
+  }
+
+  // ==========================================
+  // LÓGICA COMUM DO PLANO DE AÇÃO (5W2H)
+  // ==========================================
+  function abrirModalPA(indicadorNome) {
+    document.getElementById('paIndicador').value = indicadorNome;
+    var modalInst = bootstrap.Modal.getOrCreateInstance(document.getElementById('modalCausaAcao'));
+    modalInst.show();
+  }
+
+  function carregarPlanosAcao() {
+    google.script.run
+      .withSuccessHandler(function(registros) {
+        var tbody1 = document.getElementById('tabelaPlanosAcao');
+        var tbody2 = document.getElementById('tabelaPlanosAcaoDevolvido');
+        var tbody3 = document.getElementById('tabelaPlanosAcaoCusto');
+        var tbody4 = document.getElementById('tabelaPlanosAcaoRotas');
+        
+        // Novas tabelas CGRSS
+        var tbody5 = document.getElementById('tabelaPlanosAcaoCgrssGeracao');
+        var tbody6 = document.getElementById('tabelaPlanosAcaoCgrssKgPd');
+        var tbody7 = document.getElementById('tabelaPlanosAcaoCgrssSegregacao');
+        var tbody8 = document.getElementById('tabelaPlanosAcaoCgrssCusto');
+        
+        if(tbody1) tbody1.innerHTML = ''; if(tbody2) tbody2.innerHTML = '';
+        if(tbody3) tbody3.innerHTML = ''; if(tbody4) tbody4.innerHTML = '';
+        if(tbody5) tbody5.innerHTML = ''; if(tbody6) tbody6.innerHTML = '';
+        if(tbody7) tbody7.innerHTML = '';
+        if(tbody8) tbody8.innerHTML = '';
+        
+        let count1 = 0, count2 = 0, count3 = 0, count4 = 0, count5 = 0, count6 = 0, count7 = 0;
+
+        registros.forEach(function(reg) {
+          var badgeClass = 'bg-secondary';
+          if(reg.status === 'Concluído') badgeClass = 'bg-success';
+          if(reg.status === 'Em Andamento') badgeClass = 'bg-warning text-dark';
+          if(reg.status === 'Atrasado') badgeClass = 'bg-danger';
+          if(reg.indicador === 'CGRSS - Custo' && tbody8) { var tr8 = document.createElement('tr'); tr8.innerHTML = conteudoLinha; tbody8.appendChild(tr8); count8 = 1; }
+
+          var conteudoLinha = `
+            <td class="fw-bold">${reg.mesAno}</td>
+            <td style="max-width: 200px;">${reg.fato}</td>
+            <td style="max-width: 200px;">${reg.causa}</td>
+            <td style="max-width: 200px;">${reg.acoes}</td>
+            <td>${reg.responsavel}</td>
+            <td>${reg.prazo}</td>
+            <td><span class="badge ${badgeClass} shadow-sm">${reg.status}</span></td>
+          `;
+          
+          if(reg.indicador === 'Enxoval Entregue' && tbody1) { var tr1 = document.createElement('tr'); tr1.innerHTML = conteudoLinha; tbody1.appendChild(tr1); count1++; }
+          if(reg.indicador === 'Enxoval Devolvido' && tbody2) { var tr2 = document.createElement('tr'); tr2.innerHTML = conteudoLinha; tbody2.appendChild(tr2); count2++; }
+          if(reg.indicador === 'Custo' && tbody3) { var tr3 = document.createElement('tr'); tr3.innerHTML = conteudoLinha; tbody3.appendChild(tr3); count3++; }
+          if(reg.indicador === 'Rotas' && tbody4) { var tr4 = document.createElement('tr'); tr4.innerHTML = conteudoLinha; tbody4.appendChild(tr4); count4++; }
+          
+          // Filtro para as tabelas CGRSS
+          if(reg.indicador === 'CGRSS - Geração' && tbody5) { var tr5 = document.createElement('tr'); tr5.innerHTML = conteudoLinha; tbody5.appendChild(tr5); count5++; }
+          if(reg.indicador === 'CGRSS - Kg/PD' && tbody6) { var tr6 = document.createElement('tr'); tr6.innerHTML = conteudoLinha; tbody6.appendChild(tr6); count6++; }
+          if(reg.indicador === 'CGRSS - Segregação' && tbody7) { var tr7 = document.createElement('tr'); tr7.innerHTML = conteudoLinha; tbody7.appendChild(tr7); count7++; }
+        });
+
+        var msgVazia = '<tr><td colspan="7" class="text-center text-muted py-3">Nenhum registro encontrado neste indicador.</td></tr>';
+        if(count1 === 0 && tbody1) tbody1.innerHTML = msgVazia;
+        if(count2 === 0 && tbody2) tbody2.innerHTML = msgVazia;
+        if(count3 === 0 && tbody3) tbody3.innerHTML = msgVazia;
+        if(count4 === 0 && tbody4) tbody4.innerHTML = msgVazia;
+        if(count5 === 0 && tbody5) tbody5.innerHTML = msgVazia;
+        if(count6 === 0 && tbody6) tbody6.innerHTML = msgVazia;
+        if(count7 === 0 && tbody7) tbody7.innerHTML = msgVazia;
+      })
+      .getPlanosAcao();
+  }
+
+  function salvarPlanoAcao() {
+    var btn = document.getElementById('btnSalvarPA');
+    var dados = {
+      mesAno: document.getElementById('paMesAno').value,
+      responsavel: document.getElementById('paResponsavel').value,
+      prazo: document.getElementById('paPrazo').value,
+      fato: document.getElementById('paFato').value,
+      causa: document.getElementById('paCausa').value,
+      acoes: document.getElementById('paAcoes').value,
+      status: document.getElementById('paStatus').value,
+      indicador: document.getElementById('paIndicador').value // Captura de qual painel veio
+    };
+    
+    if(!dados.mesAno || !dados.fato || !dados.acoes) {
+      alert("Por favor, preencha os campos obrigatórios (Mês/Ano, Fato e Ações).");
+      return;
+    }
+
+    btn.innerText = "Salvando...";
+    btn.disabled = true;
+    google.script.run
+      .withSuccessHandler(function(sucesso) {
+        btn.innerText = "Salvar Registro";
+        btn.disabled = false;
+        document.getElementById('formCausaAcao').reset();
+        
+        var modalInst = bootstrap.Modal.getOrCreateInstance(document.getElementById('modalCausaAcao'));
+        modalInst.hide();
+        
+        carregarPlanosAcao();
+      })
+      .withFailureHandler(function(erro) {
+        alert("Erro ao salvar: " + erro.message);
+        btn.innerText = "Salvar Registro";
+        btn.disabled = false;
+      })
+      .salvarRegistroPlanoAcaoGAS(dados);
+  }
+
+  // ==========================================
+  // INICIALIZAÇÃO DA SESSÃO ROUPARIA
+  // ==========================================
+  window.addEventListener('load', function() {
+    carregarDadosIniciais();
+    carregarDadosEnxovalDevolvido();
+    carregarDadosEficienciaCusto();
+    carregarDadosRotas();
+    carregarPlanosAcao();
+  });
+</script>

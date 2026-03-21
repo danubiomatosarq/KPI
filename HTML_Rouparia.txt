@@ -1,0 +1,260 @@
+<div class="accordion-item">
+  <h2 class="accordion-header" id="headingRouparia">
+    <button class="accordion-button" type="button" data-bs-toggle="collapse" data-bs-target="#collapseRouparia" aria-expanded="true" aria-controls="collapseRouparia">🏥 Serviço: Rouparia</button>
+  </h2>
+  <div id="collapseRouparia" class="accordion-collapse collapse show" aria-labelledby="headingRouparia" data-bs-parent="#painelAccordion">
+    <div class="accordion-body">
+      
+      <div class="indicator-block glass-panel">
+        <h4 class="indicator-title">1. Percentual de Enxoval Entregue & Visão de Consumo</h4>
+        <div class="row g-3 mb-3">
+          <div class="col-md-2">
+            <div class="glass-subcard d-flex flex-column justify-content-center align-items-center text-center position-relative" style="padding: 0.5rem;">
+              <div id="alertaMeta" class="position-absolute" style="top: 10px; right: 10px; display: none;">
+                <span class="spinner-grow spinner-grow-sm text-danger" role="status" aria-hidden="true" title="Abaixo da meta de 90%"></span>
+              </div>
+              <div class="kpi-label mt-2" style="font-size: 0.75rem; line-height: 1.2;">Resultado no<br>último período</div>
+              <div id="chartKpiAtual" style="margin-top: -15px;"></div>
+              <div id="lblMesAtual" class="text-muted fw-bold" style="font-size: 0.85rem; margin-top: -15px; z-index: 2;"></div>
+            </div>
+          </div>
+          <div class="col-md-10">
+            <div class="glass-subcard d-flex flex-column" style="min-height: 250px; padding: 1rem;">
+              <span class="kpi-label mb-1" style="font-size: 0.85rem;">Evolução do Percentual de Entrega</span>
+              <div id="chartEnxovalEntregue" style="flex-grow: 1; min-height: 200px;"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="row g-3 mb-3">
+          <div class="col-md-6">
+            <div class="glass-subcard d-flex flex-column" style="min-height: 250px; padding: 1rem;">
+              <div class="d-flex justify-content-between align-items-center mb-2">
+                <span class="kpi-label mb-0" style="font-size: 0.8rem;">Atendimento por Setor (Kit %)</span>
+                <select id="filtroSetores" class="form-select form-select-sm shadow-sm" style="width: 110px; font-size: 0.75rem; background-color: rgba(255,255,255,0.8);"></select>
+              </div>
+              <div style="flex-grow: 1; overflow-y: auto; max-height: 220px; overflow-x: hidden; padding-right: 5px;">
+                <div id="chartSetores"></div>
+              </div>
+            </div>
+          </div>
+          <div class="col-md-6">
+            <div class="glass-subcard d-flex flex-column" style="min-height: 250px; padding: 1rem;">
+              <div class="d-flex justify-content-between align-items-center mb-1">
+                <div class="d-flex flex-column">
+                  <span class="kpi-label mb-0" style="font-size: 0.8rem;">Índice de dispensação de lençóis (Kit: 2/PD)</span>
+                  <span class="text-muted" style="font-size: 0.65rem; font-style: italic;">*Estimado 1 troca por pac/dia.</span>
+                </div>
+                <select id="filtroLencois" class="form-select form-select-sm shadow-sm" style="width: 110px; font-size: 0.75rem; background-color: rgba(255,255,255,0.8);"></select>
+              </div>
+              <div id="chartProdutos" style="flex-grow: 1;"></div>
+            </div>
+          </div>
+        </div>
+        <div class="row g-3">
+          <div class="col-md-12">
+            <div class="glass-subcard">
+              <div class="d-flex justify-content-between align-items-center mb-3">
+                <h6 class="mb-0 fw-bold">Registro de Causa e Ação</h6>
+                <button class="btn btn-glass btn-sm shadow-sm" onclick="abrirModalPA('Enxoval Entregue')">+ Novo Registro</button>
+              </div>
+              <div class="table-responsive">
+                <table class="table table-hover table-sm mb-0 align-middle" style="background: transparent; min-width: 900px;">
+                  <thead style="border-bottom: 1px solid rgba(0,0,0,0.1);">
+                    <tr class="text-muted" style="font-size: 0.80rem; text-transform: uppercase;">
+                      <th>Mês/Ano</th><th>Fato (O que aconteceu?)</th><th>Causa (Por que aconteceu?)</th><th>Ações (O que faremos?)</th><th>Responsável</th><th>Prazo</th><th>Status</th>
+                    </tr>
+                  </thead>
+                  <tbody id="tabelaPlanosAcao" style="font-size: 0.85rem; color: #4a5568;">
+                    <tr><td colspan="7" class="text-center text-muted py-3">Carregando registros...</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="indicator-block glass-panel">
+        <h4 class="indicator-title">3. Taxa de Enxoval Devolvido após Triagem</h4>
+        <div class="row g-3 mb-3">
+          <div class="col-md-2">
+            <div class="glass-subcard d-flex flex-column justify-content-center align-items-center text-center position-relative" style="padding: 0.5rem;">
+              <div id="alertaMetaDevolvido" class="position-absolute" style="top: 10px; right: 10px; display: none;">
+                <span id="iconeAlertaDevolvido" class="spinner-grow spinner-grow-sm" role="status" aria-hidden="true"></span>
+              </div>
+              <div class="kpi-label mt-2" style="font-size: 0.75rem; line-height: 1.2;">Resultado no<br>último período</div>
+              <div id="chartKpiDevolvido" style="margin-top: -15px;"></div>
+              <div id="lblMesAtualDevolvido" class="text-muted fw-bold" style="font-size: 0.85rem; margin-top: -15px; z-index: 2;"></div>
+            </div>
+          </div>
+          <div class="col-md-10">
+            <div class="glass-subcard d-flex flex-column" style="min-height: 220px; padding: 1rem;">
+              <span class="kpi-label mb-1" style="font-size: 0.85rem;">Série Temporal: Evolução da Taxa (%)</span>
+              <div id="chartEnxovalDevolvido" style="flex-grow: 1;"></div>
+            </div>
+          </div>
+        </div>
+        <div class="row g-3 mb-3">
+          <div class="col-md-5">
+            <div class="glass-subcard d-flex flex-column" style="min-height: 260px; padding: 1rem;">
+              <div class="d-flex justify-content-between align-items-center mb-1">
+                <span class="kpi-label mb-0" style="font-size: 0.8rem;">Motivo da Devolução</span>
+                <select id="filtroMotivos" class="form-select form-select-sm shadow-sm" style="width: 100px; font-size: 0.75rem; background-color: rgba(255,255,255,0.8);"></select>
+              </div>
+              <div id="chartMotivoDevolucao" style="flex-grow: 1; display: flex; justify-content: center; align-items: center; margin-top: 10px;"></div>
+            </div>
+          </div>
+          <div class="col-md-7">
+            <div class="glass-subcard d-flex flex-column" style="min-height: 260px; padding: 1rem;">
+              <div class="d-flex justify-content-between align-items-center mb-1">
+                <span class="kpi-label mb-0" style="font-size: 0.8rem;">Top 10 Peças mais Devolvidas</span>
+                <select id="filtroTopPecas" class="form-select form-select-sm shadow-sm" style="width: 110px; font-size: 0.75rem; background-color: rgba(255,255,255,0.8);"></select>
+              </div>
+              <div id="chartTopPecas" style="flex-grow: 1;"></div>
+            </div>
+          </div>
+        </div>
+        <div class="row g-3">
+          <div class="col-md-12">
+            <div class="glass-subcard">
+              <div class="d-flex justify-content-between align-items-center mb-3">
+                <h6 class="mb-0 fw-bold">Registro de Causa e Ação</h6>
+                <button class="btn btn-glass btn-sm shadow-sm" onclick="abrirModalPA('Enxoval Devolvido')">+ Novo Registro</button>
+              </div>
+              <div class="table-responsive">
+                <table class="table table-hover table-sm mb-0 align-middle" style="background: transparent; min-width: 900px;">
+                  <thead style="border-bottom: 1px solid rgba(0,0,0,0.1);">
+                    <tr class="text-muted" style="font-size: 0.80rem; text-transform: uppercase;">
+                      <th>Mês/Ano</th><th>Fato (O que aconteceu?)</th><th>Causa (Por que aconteceu?)</th><th>Ações (O que faremos?)</th><th>Responsável</th><th>Prazo</th><th>Status</th>
+                    </tr>
+                  </thead>
+                  <tbody id="tabelaPlanosAcaoDevolvido" style="font-size: 0.85rem; color: #4a5568;">
+                    <tr><td colspan="7" class="text-center text-muted py-3">Carregando registros...</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="indicator-block glass-panel">
+        <h4 class="indicator-title">4. Eficiência e Custo por Paciente/Dia</h4>
+        <div class="row g-3 mb-3">
+          <div class="col-md-2">
+            <div class="glass-subcard d-flex flex-column justify-content-center align-items-center text-center position-relative shadow-sm" style="padding: 1rem; background: linear-gradient(135deg, rgba(255,255,255,0.8) 0%, rgba(255,235,238,0.6) 100%); border-left: 4px solid #F44336;">
+              <div class="kpi-label mt-1" style="font-size: 0.75rem; line-height: 1.2;">Custo Médio no<br>último período</div>
+              <div class="d-flex align-items-center justify-content-center my-2">
+                <span class="kpi-value-large text-danger" style="font-size: 1.6rem; letter-spacing: -0.5px;" id="kpiCustoAtual">...</span>
+              </div>
+              <div class="badge bg-danger bg-opacity-10 text-danger border border-danger border-opacity-25 px-2 py-1 mb-1 rounded-pill" style="font-size: 0.7rem;">Custo/PD</div>
+              <div id="lblMesCusto" class="text-muted fw-bold" style="font-size: 0.80rem; z-index: 2;"></div>
+            </div>
+          </div>
+          <div class="col-md-5">
+            <div class="glass-subcard d-flex flex-column" style="min-height: 220px; padding: 1rem;">
+              <span class="kpi-label mb-1" style="font-size: 0.85rem;">Evolução do Custo (R$ / PD)</span>
+              <div id="chartEvolucaoCusto" style="flex-grow: 1;"></div>
+            </div>
+          </div>
+          <div class="col-md-5">
+            <div class="glass-subcard d-flex flex-column" style="min-height: 220px; padding: 1rem;">
+              <span class="kpi-label mb-1" style="font-size: 0.85rem;">Benchmarking: Kg de Enxoval por Setor</span>
+              <div style="flex-grow: 1; overflow-y: auto; max-height: 190px; overflow-x: hidden; padding-right: 5px;">
+                <div id="chartBenchmarking"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="row g-3">
+          <div class="col-md-12">
+            <div class="glass-subcard">
+              <div class="d-flex justify-content-between align-items-center mb-3">
+                <h6 class="mb-0 fw-bold">Registro de Causa e Ação</h6>
+                <button class="btn btn-glass btn-sm shadow-sm" onclick="abrirModalPA('Custo')">+ Novo Registro</button>
+              </div>
+              <div class="table-responsive">
+                <table class="table table-hover table-sm mb-0 align-middle" style="background: transparent; min-width: 900px;">
+                  <thead style="border-bottom: 1px solid rgba(0,0,0,0.1);">
+                    <tr class="text-muted" style="font-size: 0.80rem; text-transform: uppercase;">
+                      <th>Mês/Ano</th><th>Fato (O que aconteceu?)</th><th>Causa (Por que aconteceu?)</th><th>Ações (O que faremos?)</th><th>Responsável</th><th>Prazo</th><th>Status</th>
+                    </tr>
+                  </thead>
+                  <tbody id="tabelaPlanosAcaoCusto" style="font-size: 0.85rem; color: #4a5568;">
+                    <tr><td colspan="7" class="text-center text-muted py-3">Carregando registros...</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="indicator-block glass-panel">
+        <h4 class="indicator-title">5. Percentual de Cumprimento das Rotas</h4>
+        <div class="row g-3 mb-3">
+          <div class="col-md-2">
+            <div class="glass-subcard d-flex flex-column justify-content-center align-items-center text-center position-relative" style="padding: 0.5rem;">
+              <div id="alertaMetaRotas" class="position-absolute" style="top: 10px; right: 10px; display: none;">
+                <span id="iconeAlertaRotas" class="spinner-grow spinner-grow-sm" role="status" aria-hidden="true"></span>
+              </div>
+              <div class="kpi-label mt-2" style="font-size: 0.75rem; line-height: 1.2;">Resultado no<br>último período</div>
+              <div id="chartKpiRotas" style="margin-top: -15px;"></div>
+              <div id="lblMesAtualRotas" class="text-muted fw-bold" style="font-size: 0.85rem; margin-top: -15px; z-index: 2;"></div>
+            </div>
+          </div>
+          <div class="col-md-10">
+            <div class="glass-subcard d-flex flex-column" style="min-height: 220px; padding: 1rem;">
+              <span class="kpi-label mb-1" style="font-size: 0.85rem;">Série Temporal: Evolução do Cumprimento (%)</span>
+              <div id="chartEvolucaoRotas" style="flex-grow: 1;"></div>
+            </div>
+          </div>
+        </div>
+        <div class="row g-3 mb-3">
+          <div class="col-md-5">
+            <div class="glass-subcard d-flex flex-column" style="min-height: 260px; padding: 1rem;">
+              <div class="d-flex justify-content-between align-items-center mb-1">
+                <span class="kpi-label mb-0" style="font-size: 0.8rem;">Falhas por Turno (Qtd NÃO)</span>
+                <select id="filtroTurnos" class="form-select form-select-sm shadow-sm" style="width: 100px; font-size: 0.75rem; background-color: rgba(255,255,255,0.8);"></select>
+              </div>
+              <div id="chartTurnos" style="flex-grow: 1; display: flex; justify-content: center; align-items: center; margin-top: 10px;"></div>
+            </div>
+          </div>
+          <div class="col-md-7">
+            <div class="glass-subcard d-flex flex-column" style="min-height: 260px; padding: 1rem;">
+              <div class="d-flex justify-content-between align-items-center mb-1">
+                <span class="kpi-label mb-0" style="font-size: 0.8rem;">Falhas por Dia da Semana (Qtd NÃO)</span>
+                <select id="filtroDiasSemana" class="form-select form-select-sm shadow-sm" style="width: 110px; font-size: 0.75rem; background-color: rgba(255,255,255,0.8);"></select>
+              </div>
+              <div id="chartDiasSemana" style="flex-grow: 1;"></div>
+            </div>
+          </div>
+        </div>
+        <div class="row g-3">
+          <div class="col-md-12">
+            <div class="glass-subcard">
+              <div class="d-flex justify-content-between align-items-center mb-3">
+                <h6 class="mb-0 fw-bold">Registro de Causa e Ação</h6>
+                <button class="btn btn-glass btn-sm shadow-sm" onclick="abrirModalPA('Rotas')">+ Novo Registro</button>
+              </div>
+              <div class="table-responsive">
+                <table class="table table-hover table-sm mb-0 align-middle" style="background: transparent; min-width: 900px;">
+                  <thead style="border-bottom: 1px solid rgba(0,0,0,0.1);">
+                    <tr class="text-muted" style="font-size: 0.80rem; text-transform: uppercase;">
+                      <th>Mês/Ano</th><th>Fato (O que aconteceu?)</th><th>Causa (Por que aconteceu?)</th><th>Ações (O que faremos?)</th><th>Responsável</th><th>Prazo</th><th>Status</th>
+                    </tr>
+                  </thead>
+                  <tbody id="tabelaPlanosAcaoRotas" style="font-size: 0.85rem; color: #4a5568;">
+                    <tr><td colspan="7" class="text-center text-muted py-3">Carregando registros...</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</div>

@@ -1,0 +1,546 @@
+// ==========================================
+// DADOS INDICADOR 1 (ENXOVAL ENTREGUE / KITS E LENÇÓIS)
+// ==========================================
+function getDadosEnxovalEntregue() {
+  const ss = SpreadsheetApp.openById(SPREADSHEET_ID);
+  
+  // 1. LER DADOS DE PACIENTE/DIA
+  const sheetPD = ss.getSheetByName('Paciente/dia');
+  const dataPD = sheetPD.getDataRange().getValues();
+  dataPD.shift(); 
+  
+  let pdMesSetor = {};
+  dataPD.forEach(row => {
+    let setor = String(row[0]).trim().toUpperCase();
+    let pd = Number(row[1]);
+    let mesAno = row[2];
+
+    if (!isNaN(pd) && mesAno !== "") {
+      let rotuloMes = (mesAno instanceof Date) ? ((mesAno.getMonth() + 1 < 10 ? '0' : '') + (mesAno.getMonth() + 1) + '/' + mesAno.getFullYear()) : String(mesAno).trim();
+      if (!pdMesSetor[rotuloMes]) pdMesSetor[rotuloMes] = {};
+      pdMesSetor[rotuloMes][setor] = (pdMesSetor[rotuloMes][setor] || 0) + pd;
+    }
+  });
+
+  // 2. LER DADOS DE ATENDIMENTO
+  const sheet = ss.getSheetByName('Rouparia_atendimento');
+  const data = sheet.getDataRange().getValues();
+  data.shift(); 
+
+  const DENOMINADOR = 175500;
+  let agrupamentoMeses = {};
+  let detalhesPorMes = {};
+
+  data.forEach(row => {
+    let produto = String(row[2]).trim().toUpperCase(); 
+    let setor = String(row[3]).trim().toUpperCase();   
+    let tags = Number(row[4]); 
+    let mesAno = row[5];       
+
+    if (setor === "ROUPARIA - RECEPÇÃO") return;
+
+    if (!isNaN(tags) && mesAno !== "" && tags > 0) {
+      let rotuloMes = (mesAno instanceof Date) ? ((mesAno.getMonth() + 1 < 10 ? '0' : '') + (mesAno.getMonth() + 1) + '/' + mesAno.getFullYear()) : String(mesAno).trim();
+
+      if (!agrupamentoMeses[rotuloMes]) {
+        agrupamentoMeses[rotuloMes] = 0;
+        detalhesPorMes[rotuloMes] = { kitsPorSetor: {}, lencol: {} };
+      }
+      
+      agrupamentoMeses[rotuloMes] += tags;
+
+      if (setor !== "") {
+        if (!detalhesPorMes[rotuloMes].kitsPorSetor[setor]) detalhesPorMes[rotuloMes].kitsPorSetor[setor] = { g1: 0, g2: 0, g3: 0 };
+        
+        if (produto === "LENÇOL HOSPITALAR" || produto === "TRAVESSA" || produto === "COBERTOR") {
+          detalhesPorMes[rotuloMes].kitsPorSetor[setor].g1 += tags; // Para os Kits
+          detalhesPorMes[rotuloMes].lencol[setor] = (detalhesPorMes[rotuloMes].lencol[setor] || 0) + tags; // Para os Lençóis
+        } 
+        else if (produto === "TOALHAS PACIENTE") {
+          detalhesPorMes[rotuloMes].kitsPorSetor[setor].g2 += tags;
+        } 
+        else if (produto === "CAMISOLAS PACIENTES" || produto === "SHORT PACIENTE \"G\"" || produto.includes("SHORT PACIENTE")) {
+          detalhesPorMes[rotuloMes].kitsPorSetor[setor].g3 += tags;
+        }
+      }
+    }
+  });
+
+  let historicoMeses = [];
+  let historicoValores = [];
+  let dadosFinaisDetalhes = {};
+  let mesesDetectados = Object.keys(agrupamentoMeses).sort(); // Garante ordem cronológica
+  
+  mesesDetectados.forEach(mes => {
+    historicoMeses.push(mes);
+    let percentual = (agrupamentoMeses[mes] / DENOMINADOR) * 100;
+    historicoValores.push(Number(percentual.toFixed(1)));
+
+    // 3A. CÁLCULO MENSAL: KITS
+    let arrSetores = [];
+    let setoresKits = detalhesPorMes[mes].kitsPorSetor;
+    for (let s in setoresKits) {
+      let g1 = setoresKits[s].g1;
+      let g2 = setoresKits[s].g2;
+      let g3 = setoresKits[s].g3;
+      let kitsMontados = Math.floor(Math.min(g1 / 2, g2, g3));
+ 
+      let pd = (pdMesSetor[mes] && pdMesSetor[mes][s]) ? pdMesSetor[mes][s] : 0;
+      if (pd > 0) {
+        let perc = (kitsMontados / pd) * 100;
+        arrSetores.push({ nome: s, valor: Number(perc.toFixed(1)) });
+      }
+    }
+    arrSetores.sort((a, b) => b.valor - a.valor);
+    
+    // 3B. CÁLCULO MENSAL: LENÇÓIS (Meta 2/PD)
+    let arrLencol = [];
+    let setoresLencol = detalhesPorMes[mes].lencol;
+ 
+    for (let s in pdMesSetor[mes]) {
+      let lencolMes = setoresLencol[s] || 0;
+      let pdMes = pdMesSetor[mes][s];
+      if (pdMes > 0) {
+        let metaLencol = pdMes * 2;
+        let percLencol = (lencolMes / metaLencol) * 100;
+        arrLencol.push({ nome: s, valor: Number(percLencol.toFixed(1)) });
+      }
+    }
+    arrLencol.sort((a, b) => b.valor - a.valor); // Ordem decrescente
+
+    // Envia TODOS os Kits e TODOS os Lençóis para o painel
+    dadosFinaisDetalhes[mes] = {
+      percentual: Number(percentual.toFixed(1)),
+      setoresNomes: arrSetores.map(s => s.nome),
+      setoresValores: arrSetores.map(s => s.valor),
+      lencolNomes: arrLencol.map(s => s.nome),
+      lencolValores: arrLencol.map(s => s.valor)
+    };
+  });
+
+  return {
+    historicoMeses: historicoMeses,
+    historicoValores: historicoValores,
+    detalhes: dadosFinaisDetalhes
+  };
+}
+
+// ==========================================
+// DADOS INDICADOR 3 (TAXA ENXOVAL DEVOLVIDO / RELAVAGEM)
+// ==========================================
+function getDadosEnxovalDevolvido() {
+  const ssPeso = SpreadsheetApp.openById(SPREADSHEET_PESO_ID);
+  const sheetRelavagem = ssPeso.getSheetByName('Relavagem');
+  const ssAtendimento = SpreadsheetApp.openById(SPREADSHEET_ID);
+  const sheetAtendimento = ssAtendimento.getSheetByName('Rouparia_atendimento');
+
+  let dadosCombinados = {};
+  let detalhesPorMes = {}; 
+
+  // 1. DADOS ESTÁTICOS HISTÓRICOS (Jun/2022 até Dez/2025)
+  const historicoEstaticoMeses = [
+    '06/2022', '07/2022', '08/2022', '09/2022', '10/2022', '11/2022', '12/2022',
+    '01/2023', '02/2023', '03/2023', '04/2023', '05/2023', '06/2023', '07/2023', '08/2023', '09/2023', '10/2023', '11/2023', '12/2023',
+    '01/2024', '02/2024', '03/2024', '04/2024', '05/2024', '06/2024', '07/2024', '08/2024', '09/2024', '10/2024', '11/2024', '12/2024',
+    '01/2025', '02/2025', '03/2025', '04/2025', '05/2025', '06/2025', '07/2025', '08/2025', '09/2025', '10/2025', '11/2025', '12/2025'
+  ];
+  const historicoEstaticoValores = [
+    0.30, 0.50, 0.40, 0.80, 0.20, 0.20, 0.50,
+    0.50, 0.60, 0.40, 0.20, 0.30, 0.20, 0.20, 0.10, 0.10, 0.10, 0.40, 0.50,
+    0.10, 0.10, 0.10, 0.10, 0.10, 0.01, 0.08, 0.07, 0.05, 0.07, 0.03, 0.06,
+    0.03, 0.02, 0.02, 0.02, 0.01, 0.01, 0.01, 0.00, 0.01, 0.01, 0.01, 0.00
+  ];
+
+  for (let i = 0; i < historicoEstaticoMeses.length; i++) {
+    dadosCombinados[historicoEstaticoMeses[i]] = historicoEstaticoValores[i];
+  }
+
+  // 2. DADOS DINÂMICOS E AGRUPAMENTO POR MÊS (Planilha Relavagem)
+  let relavagemMes = {};
+  if (sheetRelavagem) {
+    const dataRelav = sheetRelavagem.getDataRange().getValues();
+    dataRelav.shift();
+    dataRelav.forEach(row => {
+      let tipoRelavagem = String(row[1]).trim(); 
+      let dataRelavagem = row[2];                
+      let peca = String(row[3]).trim().toUpperCase(); 
+      let qtd = Number(row[4]);                  
+      
+      if (!isNaN(qtd) && qtd > 0 && dataRelavagem !== "") {
+        let rotuloMes = (dataRelavagem instanceof Date) 
+          ? ((dataRelavagem.getMonth() + 1 < 10 ? '0' : '') + (dataRelavagem.getMonth() + 1) + '/' + dataRelavagem.getFullYear()) 
+          : String(dataRelavagem).trim();
+          
+        relavagemMes[rotuloMes] = (relavagemMes[rotuloMes] || 0) + qtd;
+
+        // Estrutura o mês se não existir
+        if (!detalhesPorMes[rotuloMes]) {
+          detalhesPorMes[rotuloMes] = { motivos: {}, pecas: {} };
+        }
+
+        // Agrupa Motivos por Mês
+        if (tipoRelavagem) {
+          detalhesPorMes[rotuloMes].motivos[tipoRelavagem] = (detalhesPorMes[rotuloMes].motivos[tipoRelavagem] || 0) + qtd;
+        }
+
+        // Agrupa Peças por Mês
+        if (peca) {
+          detalhesPorMes[rotuloMes].pecas[peca] = (detalhesPorMes[rotuloMes].pecas[peca] || 0) + qtd;
+        }
+      }
+    });
+  }
+
+  let atendimentoMes = {};
+  if (sheetAtendimento) {
+    const dataAtend = sheetAtendimento.getDataRange().getValues();
+    dataAtend.shift();
+    dataAtend.forEach(row => {
+      let setor = String(row[3]).trim().toUpperCase();
+      let qtd = Number(row[4]); 
+      let mesAno = row[5];
+      if (setor !== "ROUPARIA - RECEPÇÃO" && !isNaN(qtd) && qtd > 0 && mesAno !== "") {
+        let rotuloMes = (mesAno instanceof Date) 
+          ? ((mesAno.getMonth() + 1 < 10 ? '0' : '') + (mesAno.getMonth() + 1) + '/' + mesAno.getFullYear()) 
+          : String(mesAno).trim();
+        atendimentoMes[rotuloMes] = (atendimentoMes[rotuloMes] || 0) + qtd;
+      }
+    });
+  }
+
+  // 3. CRUZAMENTO E PREPARAÇÃO DOS DADOS
+  let dadosRetornoDetalhes = {};
+  
+  // Formata os dados detalhados ordenando o Top 10 de cada mês
+  Object.keys(detalhesPorMes).sort().forEach(mes => {
+    let pecasArray = Object.keys(detalhesPorMes[mes].pecas).map(p => { return { nome: p, qtd: detalhesPorMes[mes].pecas[p] }; });
+    pecasArray.sort((a, b) => b.qtd - a.qtd); 
+    let top10Pecas = pecasArray.slice(0, 10);
+    
+    dadosRetornoDetalhes[mes] = {
+      motivosLabels: Object.keys(detalhesPorMes[mes].motivos),
+      motivosSeries: Object.values(detalhesPorMes[mes].motivos),
+      topPecasLabels: top10Pecas.map(p => p.nome),
+      topPecasSeries: top10Pecas.map(p => p.qtd)
+    };
+  });
+
+  Object.keys(relavagemMes).forEach(mes => {
+    let partes = mes.split('/');
+    if (partes.length === 2) {
+      let ano = parseInt(partes[1], 10);
+      if (ano >= 2026) {
+        let devolvido = relavagemMes[mes];
+        let entregue = atendimentoMes[mes] || 0;
+        let taxa = (entregue > 0) ? (devolvido / entregue) * 100 : 0;
+        dadosCombinados[mes] = Number(taxa.toFixed(2));
+      }
+    }
+  });
+
+  // 4. ORDENAÇÃO CRONOLÓGICA DA SÉRIE TEMPORAL
+  let chavesOrdenadas = Object.keys(dadosCombinados).sort((a, b) => {
+    let [mesA, anoA] = a.split('/');
+    let [mesB, anoB] = b.split('/');
+    return (anoA + mesA).localeCompare(anoB + mesB);
+  });
+
+  let historicoMesesFinal = [];
+  let historicoValoresFinal = [];
+  chavesOrdenadas.forEach(key => {
+    historicoMesesFinal.push(key);
+    historicoValoresFinal.push(dadosCombinados[key]);
+  });
+
+  return { 
+    meses: historicoMesesFinal, 
+    valores: historicoValoresFinal, 
+    kpiAtual: historicoValoresFinal.length > 0 ? historicoValoresFinal[historicoValoresFinal.length - 1] : 0,
+    detalhes: dadosRetornoDetalhes
+  };
+}
+
+// ==========================================
+// DADOS INDICADOR 4 (EFICIÊNCIA E CUSTO)
+// ==========================================
+function getDadosEficienciaCusto() {
+  const ss = SpreadsheetApp.openById(SPREADSHEET_ID);
+  const ssPeso = SpreadsheetApp.openById(SPREADSHEET_PESO_ID);
+  
+  let dadosCombinadosCusto = {};
+
+  // 1. DADOS ESTÁTICOS HISTÓRICOS (Jun/2022 até Dez/2025)
+  const histMeses = [
+    '06/2022', '07/2022', '08/2022', '09/2022', '10/2022', '11/2022', '12/2022',
+    '01/2023', '02/2023', '03/2023', '04/2023', '05/2023', '06/2023', '07/2023', '08/2023', '09/2023', '10/2023', '11/2023', '12/2023',
+    '01/2024', '02/2024', '03/2024', '04/2024', '05/2024', '06/2024', '07/2024', '08/2024', '09/2024', '10/2024', '11/2024', '12/2024',
+    '01/2025', '02/2025', '03/2025', '04/2025', '05/2025', '06/2025', '07/2025', '08/2025', '09/2025', '10/2025', '11/2025', '12/2025'
+  ];
+  const histValores = [
+    33.36, 28.66, 37.06, 39.85, 39.85, 39.98, 41.12,
+    43.00, 45.74, 20.13, 22.13, 21.42, 22.72, 20.05, 18.59, 22.31, 20.75, 22.35, 18.96,
+    21.53, 23.12, 17.04, 23.31, 20.23, 20.93, 20.36, 20.07, 20.93, 18.40, 15.43, 24.84,
+    12.90, 15.67, 15.82, 23.62, 21.56, 25.58, 22.30, 22.87, 22.87, 21.44, 20.96, 20.41
+  ];
+
+  for (let i = 0; i < histMeses.length; i++) {
+    dadosCombinadosCusto[histMeses[i]] = histValores[i];
+  }
+
+  // 2. LER DADOS DINÂMICOS (Planilhas Paciente/Dia e Pesagem)
+  const sheetPD = ss.getSheetByName('Paciente/dia');
+  let pdTotalMes = {};
+  let pdMesSetor = {};
+
+  if (sheetPD) {
+    const dataPD = sheetPD.getDataRange().getValues();
+    dataPD.shift();
+    dataPD.forEach(row => {
+      let setor = String(row[0]).trim().toUpperCase();
+      let pd = Number(row[1]);
+      let mesAno = row[2];
+
+      if (!isNaN(pd) && mesAno !== "") {
+        let rotuloMes = (mesAno instanceof Date) ? ((mesAno.getMonth() + 1 < 10 ? '0' : '') + (mesAno.getMonth() + 1) + '/' + mesAno.getFullYear()) : String(mesAno).trim();
+        pdTotalMes[rotuloMes] = (pdTotalMes[rotuloMes] || 0) + pd;
+        if (!pdMesSetor[rotuloMes]) pdMesSetor[rotuloMes] = {};
+        pdMesSetor[rotuloMes][setor] = (pdMesSetor[rotuloMes][setor] || 0) + pd;
+      }
+    });
+  }
+
+  const sheetPeso = ssPeso.getSheetByName('Pesagem');
+  let pesoTotalMes = {};
+  let pesoMesSetor = {};
+
+  // Dicionário de Correlação (Pesagem -> Paciente/dia)
+  const mapaSetores = {
+    "UNIDADE DE AVC": "AVC",
+    "CLINICA CIRURGICA II (6 ANDAR)": "CLINICA CIRÚRGICA 2",
+    "CLINICA CIRURGICA I (5º ANDAR)": "CLINICA CIRÚRGICA 01",
+    "CLÍNICA TRAUMATO ORTOPEDIA (4º ANDAR)": "TRAUMATO-ORTOPEDIA",
+    "CLINICA MEDICA I (3 ANDAR)": "CLINICA MÉDICA 01",
+    "CLÍN MÉDICA 2 (2º ANDAR)": "CLINICA MÉDICA 02",
+    "UCE (1º ANDAR)": "UCE"
+  };
+
+  if (sheetPeso) {
+    const dataPeso = sheetPeso.getDataRange().getValues();
+    dataPeso.shift();
+    dataPeso.forEach(row => {
+      let dataPesagem = row[1]; 
+      let setorPesagem = String(row[3]).trim().toUpperCase(); 
+      let pesoStr = String(row[4]).replace(',', '.');
+      let peso = Number(pesoStr); 
+
+      if (setorPesagem !== "ROUPARIA - RECEPÇÃO" && !isNaN(peso) && peso > 0 && dataPesagem !== "") {
+        let rotuloMes = "";
+        if (dataPesagem instanceof Date) {
+          rotuloMes = ((dataPesagem.getMonth() + 1 < 10 ? '0' : '') + (dataPesagem.getMonth() + 1) + '/' + dataPesagem.getFullYear());
+        } else {
+          let partes = String(dataPesagem).split('/');
+          if (partes.length >= 3) { rotuloMes = partes[1] + '/' + partes[2]; } 
+          else { rotuloMes = String(dataPesagem).trim(); }
+        }
+
+        pesoTotalMes[rotuloMes] = (pesoTotalMes[rotuloMes] || 0) + peso;
+        if (!pesoMesSetor[rotuloMes]) pesoMesSetor[rotuloMes] = {};
+
+        // Aplica a lógica de divisão e correlação de nomes
+        if (setorPesagem === "UTI 2 E 3") {
+          pesoMesSetor[rotuloMes]["UTI 2"] = (pesoMesSetor[rotuloMes]["UTI 2"] || 0) + (peso / 2);
+          pesoMesSetor[rotuloMes]["UTI 3"] = (pesoMesSetor[rotuloMes]["UTI 3"] || 0) + (peso / 2);
+        } else {
+          let setorNormalizado = mapaSetores[setorPesagem] || setorPesagem;
+          pesoMesSetor[rotuloMes][setorNormalizado] = (pesoMesSetor[rotuloMes][setorNormalizado] || 0) + peso;
+        }
+      }
+    });
+  }
+
+  // 3. CRUZAR DADOS E CALCULAR CUSTO (A partir de 2026)
+  const PRECO_POR_KG = 5.30;
+  Object.keys(pdTotalMes).forEach(mes => {
+    let partes = mes.split('/');
+    if (partes.length === 2) {
+      let ano = parseInt(partes[1], 10);
+      if (ano >= 2026) {
+        let totalPeso = pesoTotalMes[mes] || 0;
+        let totalPd = pdTotalMes[mes] || 0;
+        let custoPorPd = totalPd > 0 ? ((totalPeso * PRECO_POR_KG) / totalPd) : 0;
+        dadosCombinadosCusto[mes] = Number(custoPorPd.toFixed(2));
+      }
+    }
+  });
+
+  // 4. ORDENAÇÃO CRONOLÓGICA E PREPARAÇÃO
+  let chavesOrdenadas = Object.keys(dadosCombinadosCusto).sort((a, b) => {
+    let [mesA, anoA] = a.split('/'); let [mesB, anoB] = b.split('/');
+    return (anoA + mesA).localeCompare(anoB + mesB);
+  });
+
+  let historicoMesesFinal = [];
+  let evolucaoCustoFinal = [];
+  chavesOrdenadas.forEach(key => {
+    historicoMesesFinal.push(key);
+    evolucaoCustoFinal.push(dadosCombinadosCusto[key]);
+  });
+
+  // Benchmarking (Último mês dinâmico disponível)
+  let benchSetores = [];
+  let ultimoMes = historicoMesesFinal.length > 0 ? historicoMesesFinal[historicoMesesFinal.length - 1] : "";
+  let kpiAtualCusto = evolucaoCustoFinal.length > 0 ? evolucaoCustoFinal[evolucaoCustoFinal.length - 1] : 0;
+
+  if (ultimoMes && pdMesSetor[ultimoMes]) {
+    Object.keys(pdMesSetor[ultimoMes]).forEach(setor => {
+      let pdDoSetor = pdMesSetor[ultimoMes][setor];
+      let pesoDoSetor = (pesoMesSetor[ultimoMes] && pesoMesSetor[ultimoMes][setor]) ? pesoMesSetor[ultimoMes][setor] : 0;
+      if (pdDoSetor > 0 && pesoDoSetor > 0) {
+        let taxaConsumo = pesoDoSetor / pdDoSetor;
+        benchSetores.push({ nome: setor, valor: Number(taxaConsumo.toFixed(2)) });
+      }
+    });
+  }
+
+  benchSetores.sort((a, b) => b.valor - a.valor);
+
+  return {
+    meses: historicoMesesFinal,
+    evolucaoCusto: evolucaoCustoFinal,
+    kpiAtualCusto: kpiAtualCusto,
+    ultimoMes: ultimoMes,
+    benchNomes: benchSetores.map(s => s.nome),
+    benchValores: benchSetores.map(s => s.valor)
+  };
+}
+
+// ==========================================
+// DADOS INDICADOR 5 (CUMPRIMENTO DE ROTAS)
+// ==========================================
+function getDadosRotas() {
+  const ssPeso = SpreadsheetApp.openById(SPREADSHEET_PESO_ID);
+  const sheetRotas = ssPeso.getSheetByName('Cumprimento_rotas');
+
+  let dadosCombinadosRotas = {};
+  let detalhesPorMes = {};
+
+  // 1. DADOS ESTÁTICOS HISTÓRICOS (Jul/24 a Dez/25)
+  const histMeses = ['07/2024','08/2024','09/2024','10/2024','11/2024','12/2024','01/2025','02/2025','03/2025','04/2025','05/2025','06/2025','07/2025','08/2025','09/2025','10/2025','11/2025','12/2025'];
+  const histValores = [74, 66, 52, 37, 30, 28, 40, 14, 39, 33, 39, 33, 18, 46, 20, 33, 18, 19];
+
+  for (let i = 0; i < histMeses.length; i++) {
+    dadosCombinadosRotas[histMeses[i]] = { sim: histValores[i], total: 100, isStatic: true, taxa: histValores[i] };
+  }
+
+  // 2. DADOS DINÂMICOS E PARSING DE HORA/DATA (Planilha)
+  if (sheetRotas) {
+    const dataRotas = sheetRotas.getDataRange().getValues();
+    dataRotas.shift(); 
+    
+    dataRotas.forEach(row => {
+      let dataRegistro = row[0]; // Col A: DATA
+      let horaRegistro = row[1]; // Col B: HORA
+      let conferencia = String(row[2]).trim().toUpperCase(); // Col C: CONFERENCIA
+
+      if (dataRegistro !== "" && (conferencia === "SIM" || conferencia === "NÃO" || conferencia === "NAO")) {
+        // Formatar Mês/Ano
+        let rotuloMes = "";
+        if (dataRegistro instanceof Date) {
+          rotuloMes = ((dataRegistro.getMonth() + 1 < 10 ? '0' : '') + (dataRegistro.getMonth() + 1) + '/' + dataRegistro.getFullYear());
+        } else {
+          let strData = String(dataRegistro).trim();
+          let partes = strData.split('/');
+          if (partes.length >= 3) { rotuloMes = partes[1] + '/' + partes[2]; } 
+          else { rotuloMes = strData; }
+        }
+
+        // Soma para a Série Temporal
+        if (!dadosCombinadosRotas[rotuloMes]) dadosCombinadosRotas[rotuloMes] = { sim: 0, total: 0, isStatic: false, taxa: 0 };
+        
+        if (!dadosCombinadosRotas[rotuloMes].isStatic) {
+          dadosCombinadosRotas[rotuloMes].total += 1;
+          if (conferencia === "SIM") dadosCombinadosRotas[rotuloMes].sim += 1;
+        }
+
+        // Análise de Falhas (NÃO) por Turno e Dia
+        if (conferencia === "NÃO" || conferencia === "NAO") {
+          if (!detalhesPorMes[rotuloMes]) {
+            detalhesPorMes[rotuloMes] = { 
+              turnos: {"Manhã": 0, "Tarde": 0, "Noite": 0}, 
+              // Garante a ordem lógica dos dias da semana
+              dias: {"Segunda-feira": 0, "Terça-feira": 0, "Quarta-feira": 0, "Quinta-feira": 0, "Sexta-feira": 0, "Sábado": 0, "Domingo": 0} 
+            };
+          }
+
+          // Descobrir o Dia da Semana
+          let diaStr = "Indefinido";
+          let diasSemana = ["Domingo", "Segunda-feira", "Terça-feira", "Quarta-feira", "Quinta-feira", "Sexta-feira", "Sábado"];
+          if (dataRegistro instanceof Date) {
+            diaStr = diasSemana[dataRegistro.getDay()];
+          } else {
+            let partes = String(dataRegistro).split('/');
+            if (partes.length === 3) {
+               let d = new Date(partes[2], partes[1]-1, partes[0]);
+               diaStr = diasSemana[d.getDay()];
+            }
+          }
+
+          // Descobrir o Turno
+          let horaInt = 12; // default
+          if (horaRegistro instanceof Date) {
+            horaInt = horaRegistro.getHours();
+          } else if (typeof horaRegistro === 'string' && horaRegistro.includes(':')) {
+            horaInt = parseInt(horaRegistro.split(':')[0], 10);
+          } else if (!isNaN(Number(horaRegistro)) && Number(horaRegistro) > 0 && Number(horaRegistro) < 1) {
+            horaInt = Math.floor(Number(horaRegistro) * 24); // Converte decimal do Sheets para hora
+          }
+
+          let turno = "Manhã";
+          if (horaInt >= 12 && horaInt < 18) turno = "Tarde";
+          else if (horaInt >= 18 || horaInt < 6) turno = "Noite";
+
+          // Somar as falhas
+          detalhesPorMes[rotuloMes].turnos[turno] += 1;
+          if (diaStr !== "Indefinido") detalhesPorMes[rotuloMes].dias[diaStr] += 1;
+        }
+      }
+    });
+  }
+
+  // 3. CALCULAR TAXA E FORMATAR RETORNO
+  Object.keys(dadosCombinadosRotas).forEach(mes => {
+    if (!dadosCombinadosRotas[mes].isStatic && dadosCombinadosRotas[mes].total > 0) {
+      dadosCombinadosRotas[mes].taxa = Number(((dadosCombinadosRotas[mes].sim / dadosCombinadosRotas[mes].total) * 100).toFixed(1));
+    }
+  });
+
+  let chavesOrdenadas = Object.keys(dadosCombinadosRotas).sort((a, b) => {
+    let partesA = a.split('/'); let partesB = b.split('/');
+    if(partesA.length === 2 && partesB.length === 2) return (partesA[1] + partesA[0]).localeCompare(partesB[1] + partesB[0]);
+    return a.localeCompare(b);
+  });
+
+  let historicoMesesFinal = [];
+  let historicoValoresFinal = [];
+  chavesOrdenadas.forEach(key => {
+    historicoMesesFinal.push(key);
+    historicoValoresFinal.push(dadosCombinadosRotas[key].taxa);
+  });
+
+  let dadosRetornoDetalhes = {};
+  Object.keys(detalhesPorMes).forEach(mes => {
+    dadosRetornoDetalhes[mes] = {
+      turnosLabels: Object.keys(detalhesPorMes[mes].turnos),
+      turnosSeries: Object.values(detalhesPorMes[mes].turnos),
+      diasLabels: Object.keys(detalhesPorMes[mes].dias),
+      diasSeries: Object.values(detalhesPorMes[mes].dias)
+    };
+  });
+
+  return {
+    meses: historicoMesesFinal,
+    valores: historicoValoresFinal,
+    kpiAtual: historicoValoresFinal.length > 0 ? historicoValoresFinal[historicoValoresFinal.length - 1] : 0,
+    detalhes: dadosRetornoDetalhes
+  };
+}

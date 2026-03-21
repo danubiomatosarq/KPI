@@ -1,0 +1,10 @@
+<div class="accordion-item">
+  <h2 class="accordion-header">
+    <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#collapseCgrss" aria-expanded="false">♻️ Serviço: CGRSS</button>
+  </h2>
+  <div id="collapseCgrss" class="accordion-collapse collapse" data-bs-parent="#painelAccordion">
+    <div class="accordion-body">
+      <span class="text-muted ps-3">Indicadores em construção...</span>
+    </div>
+  </div>
+</div>
