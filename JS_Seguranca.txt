@@ -53,13 +53,20 @@
         };
         new ApexCharts(document.querySelector("#chartEvolucaoProntidao"), optProntidao).render();
 
+        // Configurar o Select de Meses de Prontidão
+        var selMesesProntidao = document.getElementById('filtroMesProntidao');
+        var mesesProntidaoDecrescente = dados.prontidao.meses.slice().reverse();
+        selMesesProntidao.innerHTML = '';
+        mesesProntidaoDecrescente.forEach(function(mes) {
+          selMesesProntidao.appendChild(new Option(mes, mes));
+        });
+        selMesesProntidao.addEventListener('change', function() { renderizarDetalhesProntidao(this.value); });
+        if (mesesProntidaoDecrescente.length > 0) {
+          renderizarDetalhesProntidao(mesesProntidaoDecrescente[0]);
+        }
+
         // --- KPI 2: Bens Ativos ---
         if(dados.bens.meses.length > 0) {
-          document.getElementById('kpiBensAtual').innerText = dados.bens.kpiAtual;
-          
-          let dadosSaidas = dados.bens.meses.map(m => dados.bens.detalhes[m].saidas);
-          let dadosEntradas = dados.bens.meses.map(m => dados.bens.detalhes[m].entradas);
-
           document.getElementById('kpiBensAtual').innerText = dados.bens.kpiAtual + "%";
 
           var optEvolucaoBens = {
@@ -189,13 +196,6 @@
 
   // Inicializa o módulo junto com a página
   window.addEventListener('load', carregarDadosSeguranca);
-
-  // (Adicione este pequeno trecho logo APÓS o new ApexCharts do "#chartEvolucaoProntidao")
-        var selMesesProntidao = document.getElementById('filtroMesProntidao');
-        var mesesProntidaoDecrescente = dados.prontidao.meses.slice().reverse();
-        mesesProntidaoDecrescente.forEach(function(mes) { selMesesProntidao.appendChild(new Option(mes, mes)); });
-        selMesesProntidao.addEventListener('change', function() { renderizarDetalhesProntidao(this.value); });
-        if(mesesProntidaoDecrescente.length > 0) renderizarDetalhesProntidao(mesesProntidaoDecrescente[0]);
 
   // E adicione a função renderizarDetalhesProntidao no final do arquivo, antes de window.addEventListener
   function renderizarDetalhesProntidao(mes) {
