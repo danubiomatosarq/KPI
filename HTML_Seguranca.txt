@@ -76,6 +76,12 @@
               <div class="badge bg-info bg-opacity-10 text-info mt-2 rounded-pill">Eventos no Mês</div>
             </div>
           </div>
+          <div class="col-md-9">
+            <div class="glass-subcard d-flex flex-column" style="min-height: 250px; padding: 1rem;">
+              <span class="kpi-label mb-1">Eficácia de Liberação (%)</span>
+              <div id="chartEvolucaoBens" style="flex-grow: 1;"></div>
+            </div>
+          </div>
         </div>
 
         <div class="d-flex justify-content-between align-items-center mb-2 mt-4">
@@ -100,13 +106,6 @@
       </div>
 
       <!-- KPI 3: PRONTIDÃO -->
-      <div class="col-md-9">
-            <div class="glass-subcard d-flex flex-column" style="min-height: 250px; padding: 1rem;">
-              <span class="kpi-label mb-1">Eficácia de Liberação (%)</span>
-              <div id="chartEvolucaoBens" style="flex-grow: 1;"></div>
-            </div>
-          </div>
-
       <div class="indicator-block glass-panel" style="margin-top: 50px;">
         <h4 class="indicator-title">3. Índice de Prontidão (Simulados)</h4>
         
