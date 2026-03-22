@@ -1,7 +1,5 @@
-var ID_PLANILHA_CGRSS = '10SfpMy0FoY7v5po-RKXx3r-Xbwr-LtnyoTvOw1I-RzI';
-
 function getDadosCGRSS() {
-  const ssCgrss = SpreadsheetApp.openById(ID_PLANILHA_CGRSS);
+  const ssCgrss = SpreadsheetApp.openById(SPREADSHEET_CGRSS_ID);
   const sheetRateio = ssCgrss.getSheetByName('REGISTROS_RATEIO');
   const ssPD = SpreadsheetApp.openById(SPREADSHEET_ID);
   const sheetPD = ssPD.getSheetByName('Paciente/dia');

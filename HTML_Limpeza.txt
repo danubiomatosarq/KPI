@@ -1,10 +1,136 @@
 <div class="accordion-item">
-  <h2 class="accordion-header">
-    <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#collapseCgrss" aria-expanded="false">♻️ Serviço: CGRSS</button>
+  <h2 class="accordion-header" id="headingLimpeza">
+    <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#collapseLimpeza" aria-expanded="false" aria-controls="collapseLimpeza">🧹 Serviço: Limpeza e Conservação</button>
   </h2>
-  <div id="collapseCgrss" class="accordion-collapse collapse" data-bs-parent="#painelAccordion">
+  <div id="collapseLimpeza" class="accordion-collapse collapse" aria-labelledby="headingLimpeza" data-bs-parent="#painelAccordion">
     <div class="accordion-body">
-      <span class="text-muted ps-3">Indicadores em construção...</span>
+
+      <div class="indicator-block glass-panel">
+        <h4 class="indicator-title">1. Cobertura de Leitos e Tempo Médio de Atendimento</h4>
+        <div class="row g-3 mb-3">
+          <div class="col-md-2">
+            <div class="glass-subcard d-flex flex-column justify-content-center align-items-center text-center" style="min-height: 240px; padding: 1rem; border-left: 4px solid #00BCD4;">
+              <div class="kpi-label mt-1">Cobertura Atual</div>
+              <div id="chartKpiLimpezaCobertura" style="margin-top: -10px;"></div>
+              <div id="lblMesLimpezaCobertura" class="text-muted fw-bold" style="font-size: 0.85rem;"></div>
+            </div>
+          </div>
+          <div class="col-md-5">
+            <div class="glass-subcard d-flex flex-column" style="min-height: 240px; padding: 1rem;">
+              <span class="kpi-label mb-1">Evolução da Cobertura de Leitos (%)</span>
+              <div id="chartLimpezaCobertura"></div>
+            </div>
+          </div>
+          <div class="col-md-5">
+            <div class="glass-subcard d-flex flex-column" style="min-height: 240px; padding: 1rem;">
+              <span class="kpi-label mb-1">Tempo Médio por Leito Atendido (min)</span>
+              <div id="chartLimpezaTempo"></div>
+            </div>
+          </div>
+        </div>
+        <div class="row g-3">
+          <div class="col-md-6">
+            <div class="glass-subcard d-flex flex-column" style="min-height: 250px; padding: 1rem;">
+              <div class="d-flex justify-content-between align-items-center mb-2">
+                <span class="kpi-label mb-0">Ranking de Cobertura por Setor</span>
+                <select id="filtroMesCoberturaLimpeza" class="form-select form-select-sm shadow-sm" style="width: 120px; background-color: rgba(255,255,255,0.8);"></select>
+              </div>
+              <div style="flex-grow: 1; overflow-y: auto; max-height: 190px; overflow-x: hidden; padding-right: 5px;">
+                <div id="chartLimpezaSetoresCobertura"></div>
+              </div>
+            </div>
+          </div>
+          <div class="col-md-6">
+            <div class="glass-subcard d-flex flex-column" style="min-height: 250px; padding: 1rem;">
+              <span class="kpi-label mb-1">Cobertura por Turno (%)</span>
+              <div id="chartLimpezaTurnosCobertura"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="indicator-block glass-panel">
+        <h4 class="indicator-title">2. Conformidade do Checklist de Áreas</h4>
+        <div class="row g-3 mb-3">
+          <div class="col-md-2">
+            <div class="glass-subcard d-flex flex-column justify-content-center align-items-center text-center" style="min-height: 240px; padding: 1rem; border-left: 4px solid #F44336;">
+              <div class="kpi-label mt-1">Áreas sem Cobertura</div>
+              <div class="kpi-value-large text-danger" id="kpiLimpezaNenhuma">0%</div>
+              <div id="lblMesLimpezaChecklist" class="text-muted fw-bold" style="font-size: 0.85rem;"></div>
+            </div>
+          </div>
+          <div class="col-md-5">
+            <div class="glass-subcard d-flex flex-column" style="min-height: 240px; padding: 1rem;">
+              <span class="kpi-label mb-1">Checklist do Período</span>
+              <div id="chartLimpezaChecklistResumo"></div>
+            </div>
+          </div>
+          <div class="col-md-5">
+            <div class="glass-subcard d-flex flex-column" style="min-height: 240px; padding: 1rem;">
+              <span class="kpi-label mb-1">Evolução das Áreas sem Cobertura (%)</span>
+              <div id="chartLimpezaNenhuma"></div>
+            </div>
+          </div>
+        </div>
+        <div class="row g-3">
+          <div class="col-md-6">
+            <div class="glass-subcard d-flex flex-column" style="min-height: 250px; padding: 1rem;">
+              <div class="d-flex justify-content-between align-items-center mb-2">
+                <span class="kpi-label mb-0">Top Áreas Críticas</span>
+                <select id="filtroMesAreasLimpeza" class="form-select form-select-sm shadow-sm" style="width: 120px; background-color: rgba(255,255,255,0.8);"></select>
+              </div>
+              <div style="flex-grow: 1; overflow-y: auto; max-height: 190px; overflow-x: hidden; padding-right: 5px;">
+                <div id="chartLimpezaAreasCriticas"></div>
+              </div>
+            </div>
+          </div>
+          <div class="col-md-6">
+            <div class="glass-subcard d-flex flex-column" style="min-height: 250px; padding: 1rem;">
+              <span class="kpi-label mb-1">Pendência por Turno (%)</span>
+              <div id="chartLimpezaTurnosPendencia"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="indicator-block glass-panel">
+        <h4 class="indicator-title">3. Qualidade da Avaliação e Criticidade Setorial</h4>
+        <div class="row g-3 mb-3">
+          <div class="col-md-2">
+            <div class="glass-subcard d-flex flex-column justify-content-center align-items-center text-center" style="min-height: 240px; padding: 1rem; border-left: 4px solid #4CAF50;">
+              <div class="kpi-label mt-1">Avaliações “Bom”</div>
+              <div class="kpi-value-large text-success" id="kpiLimpezaAvaliacao">0%</div>
+              <div id="lblMesLimpezaAvaliacao" class="text-muted fw-bold" style="font-size: 0.85rem;"></div>
+            </div>
+          </div>
+          <div class="col-md-5">
+            <div class="glass-subcard d-flex flex-column" style="min-height: 240px; padding: 1rem;">
+              <span class="kpi-label mb-1">Evolução das Avaliações “Bom” (%)</span>
+              <div id="chartLimpezaAvaliacao"></div>
+            </div>
+          </div>
+          <div class="col-md-5">
+            <div class="glass-subcard d-flex flex-column" style="min-height: 240px; padding: 1rem;">
+              <span class="kpi-label mb-1">Incidência de Terminal (%)</span>
+              <div id="chartLimpezaTerminal"></div>
+            </div>
+          </div>
+        </div>
+        <div class="row g-3">
+          <div class="col-md-12">
+            <div class="glass-subcard d-flex flex-column" style="min-height: 260px; padding: 1rem;">
+              <div class="d-flex justify-content-between align-items-center mb-2">
+                <span class="kpi-label mb-0">Ranking de Setores com Maior Pendência</span>
+                <select id="filtroMesSetoresPendenciaLimpeza" class="form-select form-select-sm shadow-sm" style="width: 120px; background-color: rgba(255,255,255,0.8);"></select>
+              </div>
+              <div style="flex-grow: 1; overflow-y: auto; max-height: 200px; overflow-x: hidden; padding-right: 5px;">
+                <div id="chartLimpezaSetoresPendencia"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
     </div>
   </div>
 </div>

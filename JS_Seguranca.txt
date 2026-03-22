@@ -1,114 +1,141 @@
 <script>
-  // Variáveis Globais 
   var chartOcTiposObj = null, chartOcSetoresObj = null, chartOcTurnosObj = null, chartOcEnvolvidosObj = null;
   var chartBensMotivosObj = null, chartBensSetoresObj = null;
   var chartProntidaoResObj = null, chartProntidaoTiposObj = null, chartProntidaoTurnosObj = null;
+  var chartEvolucaoOcorrenciasObj = null, chartKpiProntidaoObj = null, chartEvolucaoProntidaoObj = null, chartEvolucaoBensObj = null;
   var dadosGlobaisSeguranca = null;
+
+  function destruirGrafico(instancia) {
+    if (instancia) instancia.destroy();
+  }
+
+  function bindSelectMes(selectId, meses, onChange) {
+    var select = document.getElementById(selectId);
+    if (!select) return;
+
+    select.innerHTML = '';
+    meses.forEach(function(mes) {
+      select.appendChild(new Option(mes, mes));
+    });
+
+    if (meses.length > 0) {
+      select.value = meses[0];
+      select.onchange = function() { onChange(this.value); };
+    } else {
+      select.onchange = null;
+    }
+  }
 
   function carregarDadosSeguranca() {
     google.script.run
       .withFailureHandler(function(erro) {
-        console.error("Erro no módulo Segurança:", erro);
-        alert("Erro ao carregar dados de Segurança: " + erro.message);
+        console.error('Erro no módulo Segurança:', erro);
+        alert('Erro ao carregar dados de Segurança: ' + erro.message);
       })
       .withSuccessHandler(function(dados) {
-        if (!dados || dados.meses.length === 0) return;
-        dadosGlobaisSeguranca = dados;
+        dadosGlobaisSeguranca = dados || {};
 
-        // --- KPI 1: Ocorrências (Série Temporal Geral) ---
-        document.getElementById('kpiOcorrenciaAtual').innerText = dados.ocorrencias.kpiAtual;
-        var optOcorrencias = { 
-          ...commonLineOptions, 
-          series: [{ name: 'Ocorrências', data: dados.ocorrencias.evolucao }], 
-          colors: ['#F44336'],
-          xaxis: { categories: dados.meses }
-        };
-        new ApexCharts(document.querySelector("#chartEvolucaoOcorrencias"), optOcorrencias).render();
-
-        // Configurar o Select de Meses (Decrescente)
-        var selMeses = document.getElementById('filtroMesOcorrencia');
-        var mesesDecrescente = dados.meses.slice().reverse();
-        mesesDecrescente.forEach(function(mes) {
-          selMeses.appendChild(new Option(mes, mes));
-        });
-        
-        // Renderiza os gráficos de detalhe para o último mês carregado
-        selMeses.addEventListener('change', function() { renderizarDetalhesOcorrencias(this.value); });
-        if(mesesDecrescente.length > 0) renderizarDetalhesOcorrencias(mesesDecrescente[0]);
-
-        // --- KPI 3: Prontidão ---
-        var optKpiProntidao = {
-          series: [dados.prontidao.kpiAtual],
-          chart: { type: 'radialBar', height: 220, fontFamily: 'Segoe UI, sans-serif' },
-          plotOptions: { radialBar: { hollow: { size: '55%' }, dataLabels: { value: { formatter: function (val) { return val + "%" } } } } },
-          labels: ['Meta: 100%'], colors: ['#4CAF50']
-        };
-        new ApexCharts(document.querySelector("#chartKpiProntidao"), optKpiProntidao).render();
-
-        var optProntidao = { 
-          ...commonLineOptions, 
-          series: [{ name: 'Aprovação (%)', data: dados.prontidao.evolucao }], 
-          colors: ['#4CAF50'],
-          xaxis: { categories: dados.prontidao.meses }
-        };
-        new ApexCharts(document.querySelector("#chartEvolucaoProntidao"), optProntidao).render();
-
-        // --- KPI 2: Bens Ativos ---
-        if(dados.bens.meses.length > 0) {
-          document.getElementById('kpiBensAtual').innerText = dados.bens.kpiAtual;
-          
-          let dadosSaidas = dados.bens.meses.map(m => dados.bens.detalhes[m].saidas);
-          let dadosEntradas = dados.bens.meses.map(m => dados.bens.detalhes[m].entradas);
-
-          document.getElementById('kpiBensAtual').innerText = dados.bens.kpiAtual + "%";
-
-          var optEvolucaoBens = {
-            series: [{ name: 'Liberados (%)', data: dados.bens.evolucaoLiberadosPct }],
-            chart: { type: 'area', height: 240, toolbar: { show: false }, fontFamily: 'Segoe UI, sans-serif' },
-            colors: ['#00BCD4'],
-            dataLabels: { enabled: true, formatter: function(val) { return val + "%" }, style: { colors: ['#00BCD4'] }, background: { enabled: true, foreColor: '#fff', borderRadius: 2 } },
-            stroke: { curve: 'smooth', width: 3 },
-            fill: { type: 'gradient', gradient: { shadeIntensity: 1, opacityFrom: 0.4, opacityTo: 0.05, stops: [0, 100] } },
-            xaxis: { categories: dados.bens.meses },
-            yaxis: { max: 100, labels: { formatter: function(val) { return val + "%" } } }
-          };
-          new ApexCharts(document.querySelector("#chartEvolucaoBens"), optEvolucaoBens).render();
-
-          // Configurar o Select de Meses de Bens
-          var selMesesBens = document.getElementById('filtroMesBens');
-          var mesesBensDecrescente = dados.bens.meses.slice().reverse();
-          mesesBensDecrescente.forEach(function(mes) {
-            selMesesBens.appendChild(new Option(mes, mes));
-          });
-          
-          selMesesBens.addEventListener('change', function() { renderizarDetalhesBens(this.value); });
-          if(mesesBensDecrescente.length > 0) renderizarDetalhesBens(mesesBensDecrescente[0]);
-        }
-
+        inicializarOcorrencias(dadosGlobaisSeguranca.ocorrencias || {}, dadosGlobaisSeguranca.meses || []);
+        inicializarBens(dadosGlobaisSeguranca.bens || {});
+        inicializarProntidao(dadosGlobaisSeguranca.prontidao || {});
       })
       .getDadosSeguranca();
   }
 
-  // Função para desenhar os 4 gráficos de detalhamento baseados no mês
+  function inicializarOcorrencias(ocorrencias, meses) {
+    if (!meses.length || !ocorrencias.evolucao) return;
+
+    document.getElementById('kpiOcorrenciaAtual').innerText = ocorrencias.kpiAtual || 0;
+
+    var optOcorrencias = {
+      ...commonLineOptions,
+      series: [{ name: 'Ocorrências', data: ocorrencias.evolucao }],
+      colors: ['#F44336'],
+      xaxis: { categories: meses }
+    };
+
+    destruirGrafico(chartEvolucaoOcorrenciasObj);
+    chartEvolucaoOcorrenciasObj = new ApexCharts(document.querySelector('#chartEvolucaoOcorrencias'), optOcorrencias);
+    chartEvolucaoOcorrenciasObj.render();
+
+    var mesesDecrescente = meses.slice().reverse();
+    bindSelectMes('filtroMesOcorrencia', mesesDecrescente, renderizarDetalhesOcorrencias);
+    if (mesesDecrescente.length > 0) renderizarDetalhesOcorrencias(mesesDecrescente[0]);
+  }
+
+  function inicializarBens(bens) {
+    if (!bens.meses || !bens.meses.length) return;
+
+    document.getElementById('kpiBensAtual').innerText = (bens.kpiAtual || 0) + '%';
+
+    var optEvolucaoBens = {
+      series: [{ name: 'Liberados (%)', data: bens.evolucaoLiberadosPct || [] }],
+      chart: { type: 'area', height: 240, toolbar: { show: false }, fontFamily: 'Segoe UI, sans-serif' },
+      colors: ['#00BCD4'],
+      dataLabels: { enabled: true, formatter: function(val) { return val + '%'; }, style: { colors: ['#00BCD4'] }, background: { enabled: true, foreColor: '#fff', borderRadius: 2 } },
+      stroke: { curve: 'smooth', width: 3 },
+      fill: { type: 'gradient', gradient: { shadeIntensity: 1, opacityFrom: 0.4, opacityTo: 0.05, stops: [0, 100] } },
+      xaxis: { categories: bens.meses },
+      yaxis: { max: 100, labels: { formatter: function(val) { return val + '%'; } } }
+    };
+
+    destruirGrafico(chartEvolucaoBensObj);
+    chartEvolucaoBensObj = new ApexCharts(document.querySelector('#chartEvolucaoBens'), optEvolucaoBens);
+    chartEvolucaoBensObj.render();
+
+    var mesesBensDecrescente = bens.meses.slice().reverse();
+    bindSelectMes('filtroMesBens', mesesBensDecrescente, renderizarDetalhesBens);
+    if (mesesBensDecrescente.length > 0) renderizarDetalhesBens(mesesBensDecrescente[0]);
+  }
+
+  function inicializarProntidao(prontidao) {
+    if (!prontidao.meses || !prontidao.meses.length) return;
+
+    var optKpiProntidao = {
+      series: [prontidao.kpiAtual || 0],
+      chart: { type: 'radialBar', height: 220, fontFamily: 'Segoe UI, sans-serif' },
+      plotOptions: { radialBar: { hollow: { size: '55%' }, dataLabels: { value: { formatter: function(val) { return val + '%'; } } } } },
+      labels: ['Meta: 100%'],
+      colors: ['#4CAF50']
+    };
+
+    destruirGrafico(chartKpiProntidaoObj);
+    chartKpiProntidaoObj = new ApexCharts(document.querySelector('#chartKpiProntidao'), optKpiProntidao);
+    chartKpiProntidaoObj.render();
+
+    var optProntidao = {
+      ...commonLineOptions,
+      series: [{ name: 'Aprovação (%)', data: prontidao.evolucao || [] }],
+      colors: ['#4CAF50'],
+      xaxis: { categories: prontidao.meses }
+    };
+
+    destruirGrafico(chartEvolucaoProntidaoObj);
+    chartEvolucaoProntidaoObj = new ApexCharts(document.querySelector('#chartEvolucaoProntidao'), optProntidao);
+    chartEvolucaoProntidaoObj.render();
+
+    var mesesProntidaoDecrescente = prontidao.meses.slice().reverse();
+    bindSelectMes('filtroMesProntidao', mesesProntidaoDecrescente, renderizarDetalhesProntidao);
+    if (mesesProntidaoDecrescente.length > 0) renderizarDetalhesProntidao(mesesProntidaoDecrescente[0]);
+  }
+
   function renderizarDetalhesOcorrencias(mes) {
-    if(!dadosGlobaisSeguranca || !dadosGlobaisSeguranca.ocorrencias.detalhes[mes]) return;
+    if (!dadosGlobaisSeguranca || !dadosGlobaisSeguranca.ocorrencias || !dadosGlobaisSeguranca.ocorrencias.detalhes || !dadosGlobaisSeguranca.ocorrencias.detalhes[mes]) return;
     var det = dadosGlobaisSeguranca.ocorrencias.detalhes[mes];
 
-    // 1. Gráfico de Rosca: Tipos de Incidente
     var optTipos = {
       series: det.tiposSeries,
       labels: det.tiposLabels,
       chart: { type: 'donut', height: 260, fontFamily: 'Segoe UI, sans-serif' },
       colors: ['#F44336', '#FF9800', '#2196F3', '#9C27B0', '#607D8B'],
-      dataLabels: { enabled: true, formatter: function (val) { return val.toFixed(1) + "%" }, dropShadow: { enabled: false } },
+      dataLabels: { enabled: true, formatter: function(val) { return val.toFixed(1) + '%'; }, dropShadow: { enabled: false } },
       plotOptions: { pie: { donut: { size: '60%' } } },
       legend: { position: 'bottom', fontSize: '11px' }
     };
-    if (chartOcTiposObj) chartOcTiposObj.destroy();
-    chartOcTiposObj = new ApexCharts(document.querySelector("#chartOcTipos"), optTipos);
+    destruirGrafico(chartOcTiposObj);
+    chartOcTiposObj = new ApexCharts(document.querySelector('#chartOcTipos'), optTipos);
     chartOcTiposObj.render();
 
-    // 2. Gráfico de Barras: Top 5 Setores
     var optSetores = {
       series: [{ name: 'Ocorrências', data: det.setoresSeries }],
       chart: { type: 'bar', height: 230, toolbar: { show: false }, fontFamily: 'Segoe UI, sans-serif' },
@@ -119,24 +146,22 @@
       yaxis: { labels: { style: { fontSize: '10px', fontWeight: 600 }, maxWidth: 150 } },
       grid: { show: false }
     };
-    if (chartOcSetoresObj) chartOcSetoresObj.destroy();
-    chartOcSetoresObj = new ApexCharts(document.querySelector("#chartOcSetores"), optSetores);
+    destruirGrafico(chartOcSetoresObj);
+    chartOcSetoresObj = new ApexCharts(document.querySelector('#chartOcSetores'), optSetores);
     chartOcSetoresObj.render();
 
-    // 3. Gráfico de Rosca: Turnos
     var optTurnos = {
       series: det.turnosSeries,
       labels: det.turnosLabels,
       chart: { type: 'pie', height: 250, fontFamily: 'Segoe UI, sans-serif' },
-      colors: ['#FFC107', '#00BCD4', '#3F51B5'], // Manhã, Tarde, Noite
+      colors: ['#FFC107', '#00BCD4', '#3F51B5'],
       dataLabels: { enabled: true, dropShadow: { enabled: false } },
       legend: { position: 'bottom', fontSize: '11px' }
     };
-    if (chartOcTurnosObj) chartOcTurnosObj.destroy();
-    chartOcTurnosObj = new ApexCharts(document.querySelector("#chartOcTurnos"), optTurnos);
+    destruirGrafico(chartOcTurnosObj);
+    chartOcTurnosObj = new ApexCharts(document.querySelector('#chartOcTurnos'), optTurnos);
     chartOcTurnosObj.render();
 
-    // 4. Gráfico de Colunas: Envolvidos
     var optEnvolvidos = {
       series: [{ name: 'Envolvidos', data: det.envolvidosSeries }],
       chart: { type: 'bar', height: 230, toolbar: { show: false }, fontFamily: 'Segoe UI, sans-serif' },
@@ -147,31 +172,28 @@
       yaxis: { labels: { show: false } },
       grid: { show: false }
     };
-    if (chartOcEnvolvidosObj) chartOcEnvolvidosObj.destroy();
-    chartOcEnvolvidosObj = new ApexCharts(document.querySelector("#chartOcEnvolvidos"), optEnvolvidos);
+    destruirGrafico(chartOcEnvolvidosObj);
+    chartOcEnvolvidosObj = new ApexCharts(document.querySelector('#chartOcEnvolvidos'), optEnvolvidos);
     chartOcEnvolvidosObj.render();
   }
 
-  // Função para desenhar os gráficos de detalhamento de Bens
   function renderizarDetalhesBens(mes) {
-    if(!dadosGlobaisSeguranca || !dadosGlobaisSeguranca.bens.detalhes[mes]) return;
+    if (!dadosGlobaisSeguranca || !dadosGlobaisSeguranca.bens || !dadosGlobaisSeguranca.bens.detalhes || !dadosGlobaisSeguranca.bens.detalhes[mes]) return;
     var det = dadosGlobaisSeguranca.bens.detalhes[mes];
 
-    // 1. Gráfico de Rosca: Motivos
     var optMotivos = {
       series: det.motivosSeries,
       labels: det.motivosLabels,
       chart: { type: 'donut', height: 260, fontFamily: 'Segoe UI, sans-serif' },
       colors: ['#00BCD4', '#9C27B0', '#FFC107', '#E91E63', '#607D8B'],
-      dataLabels: { enabled: true, formatter: function (val) { return val.toFixed(1) + "%" }, dropShadow: { enabled: false } },
+      dataLabels: { enabled: true, formatter: function(val) { return val.toFixed(1) + '%'; }, dropShadow: { enabled: false } },
       plotOptions: { pie: { donut: { size: '60%' } } },
       legend: { position: 'bottom', fontSize: '10px' }
     };
-    if (chartBensMotivosObj) chartBensMotivosObj.destroy();
-    chartBensMotivosObj = new ApexCharts(document.querySelector("#chartBensMotivos"), optMotivos);
+    destruirGrafico(chartBensMotivosObj);
+    chartBensMotivosObj = new ApexCharts(document.querySelector('#chartBensMotivos'), optMotivos);
     chartBensMotivosObj.render();
 
-    // 2. Gráfico de Barras: Top Setores
     var optSetores = {
       series: [{ name: 'Movimentações', data: det.setoresSeries }],
       chart: { type: 'bar', height: 230, toolbar: { show: false }, fontFamily: 'Segoe UI, sans-serif' },
@@ -182,55 +204,41 @@
       yaxis: { labels: { style: { fontSize: '10px', fontWeight: 600 }, maxWidth: 150 } },
       grid: { show: false }
     };
-    if (chartBensSetoresObj) chartBensSetoresObj.destroy();
-    chartBensSetoresObj = new ApexCharts(document.querySelector("#chartBensSetores"), optSetores);
+    destruirGrafico(chartBensSetoresObj);
+    chartBensSetoresObj = new ApexCharts(document.querySelector('#chartBensSetores'), optSetores);
     chartBensSetoresObj.render();
   }
 
-  // Inicializa o módulo junto com a página
-  window.addEventListener('load', carregarDadosSeguranca);
-
-  // (Adicione este pequeno trecho logo APÓS o new ApexCharts do "#chartEvolucaoProntidao")
-        var selMesesProntidao = document.getElementById('filtroMesProntidao');
-        var mesesProntidaoDecrescente = dados.prontidao.meses.slice().reverse();
-        mesesProntidaoDecrescente.forEach(function(mes) { selMesesProntidao.appendChild(new Option(mes, mes)); });
-        selMesesProntidao.addEventListener('change', function() { renderizarDetalhesProntidao(this.value); });
-        if(mesesProntidaoDecrescente.length > 0) renderizarDetalhesProntidao(mesesProntidaoDecrescente[0]);
-
-  // E adicione a função renderizarDetalhesProntidao no final do arquivo, antes de window.addEventListener
   function renderizarDetalhesProntidao(mes) {
-    if(!dadosGlobaisSeguranca || !dadosGlobaisSeguranca.prontidao.detalhes[mes]) return;
+    if (!dadosGlobaisSeguranca || !dadosGlobaisSeguranca.prontidao || !dadosGlobaisSeguranca.prontidao.detalhes || !dadosGlobaisSeguranca.prontidao.detalhes[mes]) return;
     var det = dadosGlobaisSeguranca.prontidao.detalhes[mes];
 
-    // 1. Rosca: Resultados (Sim, Parcial, Não)
     var optRes = {
       series: det.resultadosSeries,
       labels: det.resultadosLabels,
       chart: { type: 'pie', height: 250, fontFamily: 'Segoe UI, sans-serif' },
-      colors: ['#4CAF50', '#FFC107', '#F44336'], 
+      colors: ['#4CAF50', '#FFC107', '#F44336'],
       dataLabels: { enabled: true },
       legend: { position: 'bottom', fontSize: '11px' }
     };
-    if (chartProntidaoResObj) chartProntidaoResObj.destroy();
-    chartProntidaoResObj = new ApexCharts(document.querySelector("#chartProntidaoRes"), optRes);
+    destruirGrafico(chartProntidaoResObj);
+    chartProntidaoResObj = new ApexCharts(document.querySelector('#chartProntidaoRes'), optRes);
     chartProntidaoResObj.render();
 
-    // 2. Barras: Taxa Sucesso por Tipo
     var optTipos = {
       series: [{ name: 'Sucesso (%)', data: det.tiposSeries }],
       chart: { type: 'bar', height: 230, toolbar: { show: false }, fontFamily: 'Segoe UI, sans-serif' },
       colors: ['#8BC34A'],
       plotOptions: { bar: { borderRadius: 4, horizontal: true, dataLabels: { position: 'right' } } },
-      dataLabels: { enabled: true, formatter: function(val) { return val + "%" }, style: { fontSize: '10px', colors: ['#333'] } },
+      dataLabels: { enabled: true, formatter: function(val) { return val + '%'; }, style: { fontSize: '10px', colors: ['#333'] } },
       xaxis: { categories: det.tiposLabels, max: 100, labels: { show: false }, axisBorder: { show: false }, axisTicks: { show: false } },
       yaxis: { labels: { style: { fontSize: '10px', fontWeight: 600 } } },
       grid: { show: false }
     };
-    if (chartProntidaoTiposObj) chartProntidaoTiposObj.destroy();
-    chartProntidaoTiposObj = new ApexCharts(document.querySelector("#chartProntidaoTipos"), optTipos);
+    destruirGrafico(chartProntidaoTiposObj);
+    chartProntidaoTiposObj = new ApexCharts(document.querySelector('#chartProntidaoTipos'), optTipos);
     chartProntidaoTiposObj.render();
 
-    // 3. Rosca: Turnos
     var optTurnos = {
       series: det.turnosSeries,
       labels: det.turnosLabels,
@@ -240,9 +248,24 @@
       plotOptions: { pie: { donut: { size: '60%' } } },
       legend: { position: 'bottom', fontSize: '11px' }
     };
-    if (chartProntidaoTurnosObj) chartProntidaoTurnosObj.destroy();
-    chartProntidaoTurnosObj = new ApexCharts(document.querySelector("#chartProntidaoTurnos"), optTurnos);
+    destruirGrafico(chartProntidaoTurnosObj);
+    chartProntidaoTurnosObj = new ApexCharts(document.querySelector('#chartProntidaoTurnos'), optTurnos);
     chartProntidaoTurnosObj.render();
   }
-  
+
+  window.addEventListener('load', carregarDadosSeguranca);
+  window.addEventListener('load', function() {
+    var collapse = document.getElementById('collapseSeguranca');
+    if (!collapse) return;
+
+    collapse.addEventListener('shown.bs.collapse', function() {
+      var filtroOcorrencia = document.getElementById('filtroMesOcorrencia');
+      var filtroBens = document.getElementById('filtroMesBens');
+      var filtroProntidao = document.getElementById('filtroMesProntidao');
+
+      if (filtroOcorrencia && filtroOcorrencia.value) renderizarDetalhesOcorrencias(filtroOcorrencia.value);
+      if (filtroBens && filtroBens.value) renderizarDetalhesBens(filtroBens.value);
+      if (filtroProntidao && filtroProntidao.value) renderizarDetalhesProntidao(filtroProntidao.value);
+    });
+  });
 </script>

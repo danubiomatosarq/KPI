@@ -1,219 +1,276 @@
-function getDadosSeguranca() {
-  // Usando o ID exato da planilha de Frequência de Vigilantes/Segurança
-  const ss = SpreadsheetApp.openById('1dgE29yWDjaaMefrm99zn06I07dhU5X5qPy5FcreAuO8'); 
-  
-  function formatarMesAno(dataVal) {
-    if (!dataVal) return "";
-    if (dataVal instanceof Date) {
-      let m = dataVal.getMonth() + 1;
-      return (m < 10 ? '0' : '') + m + '/' + dataVal.getFullYear();
+function getDadosLimpeza() {
+  const ss = SpreadsheetApp.openById(SPREADSHEET_CGRSS_ID);
+  const sheet = ss.getSheetByName('Registros de Limpeza');
+  if (!sheet) {
+    return {
+      meses: [],
+      cobertura: [],
+      tempoMedio: [],
+      indiceNenhuma: [],
+      indiceTerminal: [],
+      avaliacaoBom: [],
+      kpis: { coberturaAtual: 0, tempoAtual: 0, nenhumaAtual: 0, terminalAtual: 0, avaliacaoAtual: 0 },
+      detalhes: {}
+    };
+  }
+
+  function padronizarMesAno(valor) {
+    if (!valor) return '';
+    if (valor instanceof Date) {
+      let m = valor.getMonth() + 1;
+      return (m < 10 ? '0' : '') + m + '/' + valor.getFullYear();
     }
-    let str = String(dataVal).trim();
+    let str = String(valor).trim();
     if (str.includes('/')) {
       let partes = str.split('/');
-      if (partes.length >= 3) return partes[1] + '/' + partes[2];
+      if (partes.length === 3) return partes[1].padStart(2, '0') + '/' + partes[2];
+    }
+    if (str.includes('-')) {
+      let partes = str.split('-');
+      if (partes.length >= 2) return partes[1].padStart(2, '0') + '/' + partes[0];
     }
     return str;
   }
 
-  // 1. OCORRÊNCIAS (RONDAS SEGURANCA)
-  const sheetOcorrencias = ss.getSheetByName('RONDAS SEGURANCA');
-  let ocorrenciasMes = {};
-  if (sheetOcorrencias) {
-    const dataOc = sheetOcorrencias.getDataRange().getValues();
-    dataOc.shift(); 
-    dataOc.forEach(row => {
-      let dataOc = row[1]; // Data Ocorrência
-      let setor = String(row[3]).trim().toUpperCase(); 
-      let tipo = String(row[4]).trim(); 
-      let envolvido = String(row[5]).trim(); // Usuário Envolvido
-      
-      if (dataOc && tipo) {
-        let mes = formatarMesAno(dataOc);
-        if (!ocorrenciasMes[mes]) {
-          ocorrenciasMes[mes] = { total: 0, tipos: {}, setores: {}, envolvidos: {}, turnos: {"Manhã": 0, "Tarde": 0, "Noite": 0} };
-        }
-        ocorrenciasMes[mes].total += 1;
-        
-        // Agrupamentos
-        if (tipo) ocorrenciasMes[mes].tipos[tipo] = (ocorrenciasMes[mes].tipos[tipo] || 0) + 1;
-        if (setor) ocorrenciasMes[mes].setores[setor] = (ocorrenciasMes[mes].setores[setor] || 0) + 1;
-        if (envolvido) ocorrenciasMes[mes].envolvidos[envolvido] = (ocorrenciasMes[mes].envolvidos[envolvido] || 0) + 1;
-        
-        // Descobrir Turno pela Hora
-        let hora = 12; // Padrão
-        if (dataOc instanceof Date) {
-          hora = dataOc.getHours();
-        } else if (typeof dataOc === 'string') {
-          let partesHora = dataOc.split(' ');
-          if (partesHora.length > 1 && partesHora[1].includes(':')) {
-            hora = parseInt(partesHora[1].split(':')[0], 10);
-          }
-        }
-        
-        let turno = "Manhã";
-        if (hora >= 12 && hora < 18) turno = "Tarde";
-        else if (hora >= 18 || hora < 6) turno = "Noite";
-        ocorrenciasMes[mes].turnos[turno] += 1;
-      }
-    });
+  function paraMinutos(hhmm) {
+    if (!hhmm || hhmm === 'N/A') return null;
+    let partes = String(hhmm).split(':');
+    if (partes.length !== 2) return null;
+    let h = parseInt(partes[0], 10);
+    let m = parseInt(partes[1], 10);
+    if (isNaN(h) || isNaN(m)) return null;
+    return h * 60 + m;
   }
 
-  // Prepara os dados detalhados para o Front-end
-  let detalhesOcorrencias = {};
-  Object.keys(ocorrenciasMes).forEach(m => {
-    // Top 5 Setores
-    let setoresArr = Object.keys(ocorrenciasMes[m].setores).map(s => { return {nome: s, val: ocorrenciasMes[m].setores[s]} });
-    setoresArr.sort((a,b) => b.val - a.val);
-    let topSetores = setoresArr.slice(0, 5);
-    
-    detalhesOcorrencias[m] = {
-      tiposLabels: Object.keys(ocorrenciasMes[m].tipos),
-      tiposSeries: Object.values(ocorrenciasMes[m].tipos),
-      setoresLabels: topSetores.map(s => s.nome),
-      setoresSeries: topSetores.map(s => s.val),
-      envolvidosLabels: Object.keys(ocorrenciasMes[m].envolvidos),
-      envolvidosSeries: Object.values(ocorrenciasMes[m].envolvidos),
-      turnosLabels: Object.keys(ocorrenciasMes[m].turnos),
-      turnosSeries: Object.values(ocorrenciasMes[m].turnos)
+  function parseLeitos(texto) {
+    let resultado = { total: 0, atendidos: 0, duracaoTotal: 0, duracoes: [] };
+    if (!texto) return resultado;
+
+    String(texto).split('|').forEach(item => {
+      let trecho = item.trim();
+      if (!trecho) return;
+      let match = trecho.match(/^Leito\s+(.+?):\s*([^\-]+?)\s*-\s*(.+)$/i);
+      if (!match) return;
+
+      resultado.total += 1;
+      let inicio = match[2].trim();
+      let fim = match[3].trim();
+      let inicioMin = paraMinutos(inicio);
+      let fimMin = paraMinutos(fim);
+
+      if (inicioMin !== null && fimMin !== null) {
+        let duracao = fimMin - inicioMin;
+        if (duracao < 0) duracao += 24 * 60;
+        resultado.atendidos += 1;
+        resultado.duracaoTotal += duracao;
+        resultado.duracoes.push(duracao);
+      }
+    });
+
+    return resultado;
+  }
+
+  function parseChecklist(texto) {
+    let resultado = { totalAreas: 0, concorrente: 0, manutencao: 0, terminal: 0, nenhuma: 0, porArea: {} };
+    if (!texto) return resultado;
+
+    String(texto).split('|').forEach(item => {
+      let trecho = item.trim();
+      if (!trecho) return;
+      let partes = trecho.split(':');
+      if (partes.length < 2) return;
+
+      let area = partes[0].trim().toUpperCase();
+      let statusTexto = partes.slice(1).join(':');
+      let statusArr = statusTexto.split(',').map(v => v.trim()).filter(Boolean);
+      if (!area) return;
+
+      resultado.totalAreas += 1;
+      if (!resultado.porArea[area]) {
+        resultado.porArea[area] = { nenhuma: 0, terminal: 0, concorrente: 0, manutencao: 0, total: 0 };
+      }
+      resultado.porArea[area].total += 1;
+
+      let temNenhuma = statusArr.some(v => v.toUpperCase() === 'NENHUMA');
+      let temTerminal = statusArr.some(v => v.toUpperCase() === 'TERMINAL');
+      let temConcorrente = statusArr.some(v => v.toUpperCase() === 'CONCORRENTE');
+      let temManutencao = statusArr.some(v => v.toUpperCase() === 'MANUTENÇÃO' || v.toUpperCase() === 'MANUTENCAO');
+
+      if (temNenhuma) { resultado.nenhuma += 1; resultado.porArea[area].nenhuma += 1; }
+      if (temTerminal) { resultado.terminal += 1; resultado.porArea[area].terminal += 1; }
+      if (temConcorrente) { resultado.concorrente += 1; resultado.porArea[area].concorrente += 1; }
+      if (temManutencao) { resultado.manutencao += 1; resultado.porArea[area].manutencao += 1; }
+    });
+
+    return resultado;
+  }
+
+  const data = sheet.getDataRange().getValues();
+  if (data.length <= 1) {
+    return {
+      meses: [], cobertura: [], tempoMedio: [], indiceNenhuma: [], indiceTerminal: [], avaliacaoBom: [],
+      kpis: { coberturaAtual: 0, tempoAtual: 0, nenhumaAtual: 0, terminalAtual: 0, avaliacaoAtual: 0 }, detalhes: {}
     };
+  }
+
+  data.shift();
+
+  let porMes = {};
+
+  data.forEach(row => {
+    let dataLimpeza = row[1];
+    let setor = String(row[2] || '').trim().toUpperCase();
+    let turno = String(row[3] || '').trim() || 'Não Informado';
+    let leitosTexto = row[4];
+    let avaliacao = String(row[5] || '').trim().toLowerCase();
+    let checklistTexto = row[6];
+    let mes = padronizarMesAno(dataLimpeza);
+    if (!mes || !setor) return;
+
+    if (!porMes[mes]) {
+      porMes[mes] = {
+        leitosTotal: 0,
+        leitosAtendidos: 0,
+        duracaoTotal: 0,
+        duracaoCount: 0,
+        areasTotal: 0,
+        areasNenhuma: 0,
+        areasTerminal: 0,
+        avaliacoesPreenchidas: 0,
+        avaliacoesBom: 0,
+        setores: {},
+        turnos: {},
+        areas: {}
+      };
+    }
+
+    if (!porMes[mes].setores[setor]) {
+      porMes[mes].setores[setor] = { leitosTotal: 0, leitosAtendidos: 0, areasTotal: 0, areasNenhuma: 0, registros: 0 };
+    }
+    if (!porMes[mes].turnos[turno]) {
+      porMes[mes].turnos[turno] = { leitosTotal: 0, leitosAtendidos: 0, areasTotal: 0, areasNenhuma: 0, registros: 0 };
+    }
+
+    let leitos = parseLeitos(leitosTexto);
+    let checklist = parseChecklist(checklistTexto);
+
+    porMes[mes].leitosTotal += leitos.total;
+    porMes[mes].leitosAtendidos += leitos.atendidos;
+    porMes[mes].duracaoTotal += leitos.duracaoTotal;
+    porMes[mes].duracaoCount += leitos.duracoes.length;
+    porMes[mes].areasTotal += checklist.totalAreas;
+    porMes[mes].areasNenhuma += checklist.nenhuma;
+    porMes[mes].areasTerminal += checklist.terminal;
+
+    if (avaliacao) {
+      porMes[mes].avaliacoesPreenchidas += 1;
+      if (avaliacao === 'bom') porMes[mes].avaliacoesBom += 1;
+    }
+
+    porMes[mes].setores[setor].leitosTotal += leitos.total;
+    porMes[mes].setores[setor].leitosAtendidos += leitos.atendidos;
+    porMes[mes].setores[setor].areasTotal += checklist.totalAreas;
+    porMes[mes].setores[setor].areasNenhuma += checklist.nenhuma;
+    porMes[mes].setores[setor].registros += 1;
+
+    porMes[mes].turnos[turno].leitosTotal += leitos.total;
+    porMes[mes].turnos[turno].leitosAtendidos += leitos.atendidos;
+    porMes[mes].turnos[turno].areasTotal += checklist.totalAreas;
+    porMes[mes].turnos[turno].areasNenhuma += checklist.nenhuma;
+    porMes[mes].turnos[turno].registros += 1;
+
+    Object.keys(checklist.porArea).forEach(area => {
+      if (!porMes[mes].areas[area]) porMes[mes].areas[area] = { nenhuma: 0, terminal: 0, total: 0 };
+      porMes[mes].areas[area].nenhuma += checklist.porArea[area].nenhuma;
+      porMes[mes].areas[area].terminal += checklist.porArea[area].terminal;
+      porMes[mes].areas[area].total += checklist.porArea[area].total;
+    });
   });
 
-  // 2. MOVIMENTAÇÃO DE BENS
-  const sheetBens = ss.getSheetByName('MOVIMENTACAO BENS');
-  let bensMes = {};
-  if (sheetBens) {
-    const dataBens = sheetBens.getDataRange().getValues();
-    dataBens.shift();
-    dataBens.forEach(row => {
-      let dataSol = row[0]; 
-      let setor = String(row[1]).trim().toUpperCase(); 
-      let motivo = String(row[3]).trim(); 
-      let tipo = String(row[4]).trim().toUpperCase(); 
-      let status = String(row[5]).trim().toUpperCase(); // Col F: Status da Liberação
-      
-      if (dataSol && tipo) {
-        let mes = formatarMesAno(dataSol);
-        if (!bensMes[mes]) {
-          bensMes[mes] = { total: 0, liberados: 0, setores: {}, motivos: {} };
-        }
-        
-        bensMes[mes].total += 1;
-        // Identifica se foi liberado
-        if (status === "LIBERADO" || status === "CONCLUÍDO" || status === "CONCLUIDO" || status === "SIM") {
-          bensMes[mes].liberados += 1;
-        }
-
-        if (setor) bensMes[mes].setores[setor] = (bensMes[mes].setores[setor] || 0) + 1;
-        if (motivo) bensMes[mes].motivos[motivo] = (bensMes[mes].motivos[motivo] || 0) + 1;
-      }
-    });
-  }
-
-  let mesesBens = Object.keys(bensMes).sort((a, b) => {
-    let [mA, aA] = a.split('/'); let [mB, aB] = b.split('/');
+  let meses = Object.keys(porMes).sort((a, b) => {
+    let [mA, aA] = a.split('/');
+    let [mB, aB] = b.split('/');
     return (aA + mA).localeCompare(aB + mB);
   });
 
-  let evolucaoBensTotal = mesesBens.map(m => bensMes[m].total);
-  let evolucaoBensLiberadosPct = mesesBens.map(m => {
-    let t = bensMes[m].total;
-    return t > 0 ? Number(((bensMes[m].liberados / t) * 100).toFixed(1)) : 0;
-  });
+  let cobertura = [];
+  let tempoMedio = [];
+  let indiceNenhuma = [];
+  let indiceTerminal = [];
+  let avaliacaoBom = [];
+  let detalhes = {};
 
-  let detalhesBens = {};
-  mesesBens.forEach(m => {
-    let setoresArr = Object.keys(bensMes[m].setores).map(s => { return {nome: s, val: bensMes[m].setores[s]} });
-    setoresArr.sort((a,b) => b.val - a.val);
-    let topSetores = setoresArr.slice(0, 5); 
+  meses.forEach(mes => {
+    let d = porMes[mes];
+    let coberturaMes = d.leitosTotal > 0 ? (d.leitosAtendidos / d.leitosTotal) * 100 : 0;
+    let tempoMes = d.duracaoCount > 0 ? d.duracaoTotal / d.duracaoCount : 0;
+    let nenhumaMes = d.areasTotal > 0 ? (d.areasNenhuma / d.areasTotal) * 100 : 0;
+    let terminalMes = d.areasTotal > 0 ? (d.areasTerminal / d.areasTotal) * 100 : 0;
+    let bomMes = d.avaliacoesPreenchidas > 0 ? (d.avaliacoesBom / d.avaliacoesPreenchidas) * 100 : 0;
 
-    detalhesBens[m] = {
-      setoresLabels: topSetores.map(s => s.nome),
-      setoresSeries: topSetores.map(s => s.val),
-      motivosLabels: Object.keys(bensMes[m].motivos),
-      motivosSeries: Object.values(bensMes[m].motivos)
-    };
-  });
+    cobertura.push(Number(coberturaMes.toFixed(1)));
+    tempoMedio.push(Number(tempoMes.toFixed(1)));
+    indiceNenhuma.push(Number(nenhumaMes.toFixed(1)));
+    indiceTerminal.push(Number(terminalMes.toFixed(1)));
+    avaliacaoBom.push(Number(bomMes.toFixed(1)));
 
-  // 3. SIMULADOS (PRONTIDÃO)
-  const sheetSimulados = ss.getSheetByName('SIMULADOS PRONTIDAO');
-  let prontidaoMes = {};
-  if (sheetSimulados) {
-    const dataSim = sheetSimulados.getDataRange().getValues();
-    dataSim.shift();
-    dataSim.forEach(row => {
-      let dataSimulado = row[1]; // Col B: Data
-      let tipoSimulado = String(row[2]).trim() || "Geral"; // Col C: Tipo
-      let procedimento = String(row[5]).trim().toUpperCase(); // Col F: Correto?
-      
-      if (dataSimulado) {
-        let mes = formatarMesAno(dataSimulado);
-        if (!prontidaoMes[mes]) {
-          prontidaoMes[mes] = { 
-            total: 0, sucesso: 0, 
-            resultados: {"SIM": 0, "PARCIALMENTE": 0, "NÃO": 0},
-            tipos: {}, turnos: {"Manhã": 0, "Tarde": 0, "Noite": 0}
-          };
-        }
-        
-        prontidaoMes[mes].total += 1;
-        
-        if (procedimento === "SIM") {
-          prontidaoMes[mes].sucesso += 1;
-          prontidaoMes[mes].resultados["SIM"] += 1;
-        } else if (procedimento.includes("PARCIAL")) {
-          prontidaoMes[mes].resultados["PARCIALMENTE"] += 1;
-        } else {
-          prontidaoMes[mes].resultados["NÃO"] += 1;
-        }
+    let rankingCobertura = Object.keys(d.setores).map(setor => {
+      let s = d.setores[setor];
+      return { nome: setor, valor: s.leitosTotal > 0 ? Number(((s.leitosAtendidos / s.leitosTotal) * 100).toFixed(1)) : 0 };
+    }).sort((a, b) => b.valor - a.valor);
 
-        if (!prontidaoMes[mes].tipos[tipoSimulado]) prontidaoMes[mes].tipos[tipoSimulado] = { total: 0, sucesso: 0 };
-        prontidaoMes[mes].tipos[tipoSimulado].total += 1;
-        if (procedimento === "SIM") prontidaoMes[mes].tipos[tipoSimulado].sucesso += 1;
-        
-        let hora = 12;
-        if (dataSimulado instanceof Date) {
-          hora = dataSimulado.getHours();
-        } else if (typeof dataSimulado === 'string') {
-          let partesHora = dataSimulado.split(' ');
-          if (partesHora.length > 1 && partesHora[1].includes(':')) hora = parseInt(partesHora[1].split(':')[0], 10);
-        }
-        let turno = "Manhã";
-        if (hora >= 12 && hora < 18) turno = "Tarde";
-        else if (hora >= 18 || hora < 6) turno = "Noite";
-        prontidaoMes[mes].turnos[turno] += 1;
-      }
+    let rankingPendencia = Object.keys(d.setores).map(setor => {
+      let s = d.setores[setor];
+      return { nome: setor, valor: s.areasTotal > 0 ? Number(((s.areasNenhuma / s.areasTotal) * 100).toFixed(1)) : 0 };
+    }).sort((a, b) => b.valor - a.valor);
+
+    let rankingAreas = Object.keys(d.areas).map(area => {
+      let a = d.areas[area];
+      return { nome: area, valor: a.total > 0 ? Number(((a.nenhuma / a.total) * 100).toFixed(1)) : 0 };
+    }).sort((a, b) => b.valor - a.valor);
+
+    let turnosArr = Object.keys(d.turnos).map(turno => {
+      let t = d.turnos[turno];
+      return {
+        nome: turno,
+        cobertura: t.leitosTotal > 0 ? Number(((t.leitosAtendidos / t.leitosTotal) * 100).toFixed(1)) : 0,
+        nenhuma: t.areasTotal > 0 ? Number(((t.areasNenhuma / t.areasTotal) * 100).toFixed(1)) : 0
+      };
     });
-  }
 
-  let mesesOcorrencias = Object.keys(ocorrenciasMes).sort((a, b) => { let [mA, aA] = a.split('/'); let [mB, aB] = b.split('/'); return (aA + mA).localeCompare(aB + mB); });
-  let mesesProntidao = Object.keys(prontidaoMes).sort((a, b) => { let [mA, aA] = a.split('/'); let [mB, aB] = b.split('/'); return (aA + mA).localeCompare(aB + mB); });
-
-  let evolucaoOcorrencias = mesesOcorrencias.map(m => ocorrenciasMes[m].total);
-  let evolucaoProntidao = mesesProntidao.map(m => { let mes = prontidaoMes[m]; return mes.total > 0 ? Number(((mes.sucesso / mes.total) * 100).toFixed(1)) : 0; });
-
-  let detalhesProntidao = {};
-  mesesProntidao.forEach(m => {
-    let tps = Object.keys(prontidaoMes[m].tipos);
-    let taxaTipos = tps.map(t => {
-      let d = prontidaoMes[m].tipos[t];
-      return Number(((d.sucesso / d.total) * 100).toFixed(1));
-    });
-    
-    detalhesProntidao[m] = {
-      resultadosLabels: Object.keys(prontidaoMes[m].resultados),
-      resultadosSeries: Object.values(prontidaoMes[m].resultados),
-      tiposLabels: tps,
-      tiposSeries: taxaTipos,
-      turnosLabels: Object.keys(prontidaoMes[m].turnos),
-      turnosSeries: Object.values(prontidaoMes[m].turnos)
+    detalhes[mes] = {
+      setoresCoberturaNomes: rankingCobertura.map(v => v.nome),
+      setoresCoberturaValores: rankingCobertura.map(v => v.valor),
+      setoresPendenciaNomes: rankingPendencia.map(v => v.nome),
+      setoresPendenciaValores: rankingPendencia.map(v => v.valor),
+      areasCriticasNomes: rankingAreas.slice(0, 10).map(v => v.nome),
+      areasCriticasValores: rankingAreas.slice(0, 10).map(v => v.valor),
+      turnosLabels: turnosArr.map(v => v.nome),
+      turnosCoberturaSeries: turnosArr.map(v => v.cobertura),
+      turnosPendenciaSeries: turnosArr.map(v => v.nenhuma),
+      checklistSeries: [
+        d.areasTotal > 0 ? Number(((d.areasTotal - d.areasNenhuma) / d.areasTotal * 100).toFixed(1)) : 0,
+        Number(nenhumaMes.toFixed(1)),
+        Number(terminalMes.toFixed(1))
+      ],
+      checklistLabels: ['Cobertura de Áreas', 'Áreas sem Cobertura', 'Incidência de Terminal']
     };
   });
 
   return {
-    meses: mesesOcorrencias,
-    ocorrencias: { evolucao: evolucaoOcorrencias, kpiAtual: evolucaoOcorrencias.length > 0 ? evolucaoOcorrencias[evolucaoOcorrencias.length - 1] : 0, detalhes: detalhesOcorrencias },
-    bens: { meses: mesesBens, evolucaoTotal: evolucaoBensTotal, evolucaoLiberadosPct: evolucaoBensLiberadosPct, kpiAtual: evolucaoBensLiberadosPct.length > 0 ? evolucaoBensLiberadosPct[evolucaoBensLiberadosPct.length - 1] : 0, detalhes: detalhesBens },
-    prontidao: { meses: mesesProntidao, evolucao: evolucaoProntidao, kpiAtual: evolucaoProntidao.length > 0 ? evolucaoProntidao[evolucaoProntidao.length - 1] : 0, detalhes: detalhesProntidao }
+    meses: meses,
+    cobertura: cobertura,
+    tempoMedio: tempoMedio,
+    indiceNenhuma: indiceNenhuma,
+    indiceTerminal: indiceTerminal,
+    avaliacaoBom: avaliacaoBom,
+    kpis: {
+      coberturaAtual: cobertura.length ? cobertura[cobertura.length - 1] : 0,
+      tempoAtual: tempoMedio.length ? tempoMedio[tempoMedio.length - 1] : 0,
+      nenhumaAtual: indiceNenhuma.length ? indiceNenhuma[indiceNenhuma.length - 1] : 0,
+      terminalAtual: indiceTerminal.length ? indiceTerminal[indiceTerminal.length - 1] : 0,
+      avaliacaoAtual: avaliacaoBom.length ? avaliacaoBom[avaliacaoBom.length - 1] : 0
+    },
+    detalhes: detalhes
   };
 }

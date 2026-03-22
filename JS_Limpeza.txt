@@ -1,3 +1,230 @@
 <script>
-  // Scripts do módulo
+  var dadosBaseLimpeza = null;
+  var chartLimpezaSetoresCoberturaObj = null;
+  var chartLimpezaTurnosCoberturaObj = null;
+  var chartLimpezaChecklistResumoObj = null;
+  var chartLimpezaAreasCriticasObj = null;
+  var chartLimpezaTurnosPendenciaObj = null;
+  var chartLimpezaSetoresPendenciaObj = null;
+  var chartKpiLimpezaCoberturaObj = null;
+  var ultimoMesLimpeza = null;
+
+  function carregarDadosLimpeza() {
+    google.script.run
+      .withFailureHandler(function(erro) {
+        console.error('Erro no módulo Limpeza:', erro);
+        alert('Erro ao carregar dados de Limpeza: ' + erro.message);
+      })
+      .withSuccessHandler(function(dados) {
+        if (!dados || !dados.meses || dados.meses.length === 0) return;
+        dadosBaseLimpeza = dados;
+
+        let ultimoMes = dados.meses[dados.meses.length - 1];
+        ultimoMesLimpeza = ultimoMes;
+        let mesesDesc = dados.meses.slice().reverse();
+
+        preencherSelectLimpeza('filtroMesCoberturaLimpeza', mesesDesc, ultimoMes, function(mes) {
+          renderizarCoberturaPorSetor(mes);
+          renderizarCoberturaPorTurno(mes);
+        });
+        preencherSelectLimpeza('filtroMesAreasLimpeza', mesesDesc, ultimoMes, function(mes) {
+          renderizarAreasCriticas(mes);
+          renderizarPendenciaPorTurno(mes);
+          renderizarChecklistResumo(mes);
+        });
+        preencherSelectLimpeza('filtroMesSetoresPendenciaLimpeza', mesesDesc, ultimoMes, function(mes) {
+          renderizarSetoresPendencia(mes);
+        });
+
+        document.getElementById('lblMesLimpezaCobertura').innerText = ultimoMes;
+        document.getElementById('lblMesLimpezaChecklist').innerText = ultimoMes;
+        document.getElementById('lblMesLimpezaAvaliacao').innerText = ultimoMes;
+        document.getElementById('kpiLimpezaNenhuma').innerText = dados.kpis.nenhumaAtual.toFixed(1) + '%';
+        document.getElementById('kpiLimpezaAvaliacao').innerText = dados.kpis.avaliacaoAtual.toFixed(1) + '%';
+
+        renderizarKpiCobertura(dados.kpis.coberturaAtual, ultimoMes);
+        renderizarSerieLinhaLimpeza('#chartLimpezaCobertura', 'Cobertura (%)', dados.cobertura, dados.meses, '#00BCD4', '%');
+        renderizarSerieLinhaLimpeza('#chartLimpezaTempo', 'Tempo Médio (min)', dados.tempoMedio, dados.meses, '#7E57C2', ' min');
+        renderizarSerieLinhaLimpeza('#chartLimpezaNenhuma', 'Áreas sem Cobertura (%)', dados.indiceNenhuma, dados.meses, '#F44336', '%');
+        renderizarSerieLinhaLimpeza('#chartLimpezaAvaliacao', 'Avaliações Bom (%)', dados.avaliacaoBom, dados.meses, '#4CAF50', '%');
+        renderizarSerieLinhaLimpeza('#chartLimpezaTerminal', 'Incidência de Terminal (%)', dados.indiceTerminal, dados.meses, '#FF9800', '%');
+
+        renderizarCoberturaPorSetor(ultimoMes);
+        renderizarCoberturaPorTurno(ultimoMes);
+        renderizarChecklistResumo(ultimoMes);
+        renderizarAreasCriticas(ultimoMes);
+        renderizarPendenciaPorTurno(ultimoMes);
+        renderizarSetoresPendencia(ultimoMes);
+      })
+      .getDadosLimpeza();
+  }
+
+  function preencherSelectLimpeza(id, meses, valorInicial, onChange) {
+    let sel = document.getElementById(id);
+    sel.innerHTML = '';
+    meses.forEach(function(mes) { sel.appendChild(new Option(mes, mes)); });
+    sel.value = valorInicial;
+    sel.onchange = function() { onChange(this.value); };
+  }
+
+  function renderizarKpiCobertura(valor, mes) {
+    document.getElementById('lblMesLimpezaCobertura').innerText = mes;
+    let cor = valor >= 20 ? '#4CAF50' : '#F44336';
+    let opt = {
+      series: [valor],
+      chart: { type: 'radialBar', height: 220, fontFamily: 'Segoe UI, sans-serif', sparkline: { enabled: true } },
+      plotOptions: { radialBar: { startAngle: -135, endAngle: 135, hollow: { size: '55%' }, track: { background: 'rgba(0,0,0,0.08)', strokeWidth: '100%' }, dataLabels: { name: { show: true, fontSize: '10px', color: '#666', offsetY: 25 }, value: { show: true, fontSize: '22px', fontWeight: 'bold', color: '#333', formatter: function(v) { return v + '%'; }, offsetY: -5 } } } },
+      labels: ['Cobertura'], colors: [cor], stroke: { lineCap: 'round' }
+    };
+    if (chartKpiLimpezaCoberturaObj) chartKpiLimpezaCoberturaObj.destroy();
+    chartKpiLimpezaCoberturaObj = new ApexCharts(document.querySelector('#chartKpiLimpezaCobertura'), opt);
+    chartKpiLimpezaCoberturaObj.render();
+  }
+
+  function renderizarSerieLinhaLimpeza(seletor, nome, valores, meses, cor, sufixo) {
+    let opt = {
+      ...commonLineOptions,
+      series: [{ name: nome, data: valores }],
+      colors: [cor],
+      xaxis: { categories: meses, axisBorder: { show: false }, axisTicks: { show: false }, labels: { rotate: -45, style: { fontSize: '9px', colors: '#666' } } },
+      dataLabels: { enabled: true, offsetY: -8, style: { fontSize: '9px', colors: [cor] }, background: { enabled: false }, formatter: function(v) { return v + sufixo; } },
+      yaxis: { labels: { formatter: function(v) { return v + sufixo; } } }
+    };
+    document.querySelector(seletor).innerHTML = '';
+    new ApexCharts(document.querySelector(seletor), opt).render();
+  }
+
+  function renderizarCoberturaPorSetor(mes) {
+    let det = dadosBaseLimpeza.detalhes[mes];
+    let altura = Math.max(220, det.setoresCoberturaNomes.length * 26 + 40);
+    let opt = {
+      series: [{ name: 'Cobertura (%)', data: det.setoresCoberturaValores }],
+      chart: { type: 'bar', height: altura, toolbar: { show: false }, background: 'transparent', fontFamily: 'Segoe UI, sans-serif' },
+      colors: ['#00BCD4'],
+      plotOptions: { bar: { borderRadius: 4, horizontal: true, barHeight: '60%' } },
+      dataLabels: { enabled: true, textAnchor: 'start', offsetX: 10, style: { fontSize: '10px', colors: ['#333'] }, formatter: function(v) { return v + '%'; } },
+      xaxis: { categories: det.setoresCoberturaNomes, labels: { show: false }, axisBorder: { show: false }, axisTicks: { show: false }, max: 100 },
+      yaxis: { labels: { style: { fontSize: '10px', fontWeight: 600 }, maxWidth: 180 } },
+      grid: { show: false }
+    };
+    if (chartLimpezaSetoresCoberturaObj) chartLimpezaSetoresCoberturaObj.destroy();
+    chartLimpezaSetoresCoberturaObj = new ApexCharts(document.querySelector('#chartLimpezaSetoresCobertura'), opt);
+    chartLimpezaSetoresCoberturaObj.render();
+  }
+
+  function renderizarCoberturaPorTurno(mes) {
+    let det = dadosBaseLimpeza.detalhes[mes];
+    let opt = {
+      series: [{ name: 'Cobertura (%)', data: det.turnosCoberturaSeries }],
+      chart: { type: 'bar', height: 240, toolbar: { show: false }, background: 'transparent', fontFamily: 'Segoe UI, sans-serif' },
+      colors: ['#26A69A'],
+      plotOptions: { bar: { borderRadius: 4, horizontal: false, columnWidth: '55%', dataLabels: { position: 'top' } } },
+      dataLabels: { enabled: true, offsetY: -18, style: { fontSize: '10px', colors: ['#333'] }, formatter: function(v) { return v + '%'; } },
+      xaxis: { categories: det.turnosLabels, axisBorder: { show: false }, axisTicks: { show: false } },
+      yaxis: { max: 100, labels: { formatter: function(v) { return v + '%'; } } },
+      grid: { borderColor: 'rgba(0,0,0,0.05)', strokeDashArray: 4 }
+    };
+    if (chartLimpezaTurnosCoberturaObj) chartLimpezaTurnosCoberturaObj.destroy();
+    chartLimpezaTurnosCoberturaObj = new ApexCharts(document.querySelector('#chartLimpezaTurnosCobertura'), opt);
+    chartLimpezaTurnosCoberturaObj.render();
+  }
+
+  function renderizarChecklistResumo(mes) {
+    let det = dadosBaseLimpeza.detalhes[mes];
+    let opt = {
+      series: det.checklistSeries,
+      labels: det.checklistLabels,
+      chart: { type: 'donut', height: 240, fontFamily: 'Segoe UI, sans-serif' },
+      colors: ['#4CAF50', '#F44336', '#FF9800'],
+      plotOptions: { pie: { donut: { size: '60%' } } },
+      dataLabels: { enabled: true, formatter: function(v) { return v.toFixed(1) + '%'; }, dropShadow: { enabled: false } },
+      legend: { position: 'bottom', fontSize: '11px' },
+      stroke: { show: false }
+    };
+    if (chartLimpezaChecklistResumoObj) chartLimpezaChecklistResumoObj.destroy();
+    chartLimpezaChecklistResumoObj = new ApexCharts(document.querySelector('#chartLimpezaChecklistResumo'), opt);
+    chartLimpezaChecklistResumoObj.render();
+  }
+
+  function renderizarAreasCriticas(mes) {
+    let det = dadosBaseLimpeza.detalhes[mes];
+    let altura = Math.max(220, det.areasCriticasNomes.length * 26 + 40);
+    let opt = {
+      series: [{ name: 'Pendência (%)', data: det.areasCriticasValores }],
+      chart: { type: 'bar', height: altura, toolbar: { show: false }, background: 'transparent', fontFamily: 'Segoe UI, sans-serif' },
+      colors: ['#EF5350'],
+      plotOptions: { bar: { borderRadius: 4, horizontal: true, barHeight: '60%' } },
+      dataLabels: { enabled: true, textAnchor: 'start', offsetX: 10, style: { fontSize: '10px', colors: ['#333'] }, formatter: function(v) { return v + '%'; } },
+      xaxis: { categories: det.areasCriticasNomes, labels: { show: false }, axisBorder: { show: false }, axisTicks: { show: false }, max: 100 },
+      yaxis: { labels: { style: { fontSize: '10px', fontWeight: 600 }, maxWidth: 180 } },
+      grid: { show: false }
+    };
+    if (chartLimpezaAreasCriticasObj) chartLimpezaAreasCriticasObj.destroy();
+    chartLimpezaAreasCriticasObj = new ApexCharts(document.querySelector('#chartLimpezaAreasCriticas'), opt);
+    chartLimpezaAreasCriticasObj.render();
+  }
+
+  function renderizarPendenciaPorTurno(mes) {
+    let det = dadosBaseLimpeza.detalhes[mes];
+    let opt = {
+      series: [{ name: 'Pendência (%)', data: det.turnosPendenciaSeries }],
+      chart: { type: 'bar', height: 240, toolbar: { show: false }, background: 'transparent', fontFamily: 'Segoe UI, sans-serif' },
+      colors: ['#F4511E'],
+      plotOptions: { bar: { borderRadius: 4, horizontal: false, columnWidth: '55%', dataLabels: { position: 'top' } } },
+      dataLabels: { enabled: true, offsetY: -18, style: { fontSize: '10px', colors: ['#333'] }, formatter: function(v) { return v + '%'; } },
+      xaxis: { categories: det.turnosLabels, axisBorder: { show: false }, axisTicks: { show: false } },
+      yaxis: { max: 100, labels: { formatter: function(v) { return v + '%'; } } },
+      grid: { borderColor: 'rgba(0,0,0,0.05)', strokeDashArray: 4 }
+    };
+    if (chartLimpezaTurnosPendenciaObj) chartLimpezaTurnosPendenciaObj.destroy();
+    chartLimpezaTurnosPendenciaObj = new ApexCharts(document.querySelector('#chartLimpezaTurnosPendencia'), opt);
+    chartLimpezaTurnosPendenciaObj.render();
+  }
+
+  function renderizarSetoresPendencia(mes) {
+    let det = dadosBaseLimpeza.detalhes[mes];
+    let altura = Math.max(220, det.setoresPendenciaNomes.length * 24 + 40);
+    let opt = {
+      series: [{ name: 'Pendência (%)', data: det.setoresPendenciaValores }],
+      chart: { type: 'bar', height: altura, toolbar: { show: false }, background: 'transparent', fontFamily: 'Segoe UI, sans-serif' },
+      colors: ['#FB8C00'],
+      plotOptions: { bar: { borderRadius: 4, horizontal: true, barHeight: '60%' } },
+      dataLabels: { enabled: true, textAnchor: 'start', offsetX: 10, style: { fontSize: '10px', colors: ['#333'] }, formatter: function(v) { return v + '%'; } },
+      xaxis: { categories: det.setoresPendenciaNomes, labels: { show: false }, axisBorder: { show: false }, axisTicks: { show: false }, max: 100 },
+      yaxis: { labels: { style: { fontSize: '10px', fontWeight: 600 }, maxWidth: 200 } },
+      grid: { show: false }
+    };
+    if (chartLimpezaSetoresPendenciaObj) chartLimpezaSetoresPendenciaObj.destroy();
+    chartLimpezaSetoresPendenciaObj = new ApexCharts(document.querySelector('#chartLimpezaSetoresPendencia'), opt);
+    chartLimpezaSetoresPendenciaObj.render();
+  }
+
+  function rerenderizarModuloLimpeza() {
+    if (!dadosBaseLimpeza || !dadosBaseLimpeza.meses || dadosBaseLimpeza.meses.length === 0) return;
+
+    let mesCobertura = document.getElementById('filtroMesCoberturaLimpeza')?.value || ultimoMesLimpeza;
+    let mesAreas = document.getElementById('filtroMesAreasLimpeza')?.value || ultimoMesLimpeza;
+    let mesPendencia = document.getElementById('filtroMesSetoresPendenciaLimpeza')?.value || ultimoMesLimpeza;
+
+    renderizarKpiCobertura(dadosBaseLimpeza.kpis.coberturaAtual, ultimoMesLimpeza);
+    renderizarSerieLinhaLimpeza('#chartLimpezaCobertura', 'Cobertura (%)', dadosBaseLimpeza.cobertura, dadosBaseLimpeza.meses, '#00BCD4', '%');
+    renderizarSerieLinhaLimpeza('#chartLimpezaTempo', 'Tempo Médio (min)', dadosBaseLimpeza.tempoMedio, dadosBaseLimpeza.meses, '#7E57C2', ' min');
+    renderizarSerieLinhaLimpeza('#chartLimpezaNenhuma', 'Áreas sem Cobertura (%)', dadosBaseLimpeza.indiceNenhuma, dadosBaseLimpeza.meses, '#F44336', '%');
+    renderizarSerieLinhaLimpeza('#chartLimpezaAvaliacao', 'Avaliações Bom (%)', dadosBaseLimpeza.avaliacaoBom, dadosBaseLimpeza.meses, '#4CAF50', '%');
+    renderizarSerieLinhaLimpeza('#chartLimpezaTerminal', 'Incidência de Terminal (%)', dadosBaseLimpeza.indiceTerminal, dadosBaseLimpeza.meses, '#FF9800', '%');
+
+    renderizarCoberturaPorSetor(mesCobertura);
+    renderizarCoberturaPorTurno(mesCobertura);
+    renderizarChecklistResumo(mesAreas);
+    renderizarAreasCriticas(mesAreas);
+    renderizarPendenciaPorTurno(mesAreas);
+    renderizarSetoresPendencia(mesPendencia);
+  }
+
+  window.addEventListener('load', carregarDadosLimpeza);
+  window.addEventListener('load', function() {
+    var collapse = document.getElementById('collapseLimpeza');
+    if (!collapse) return;
+    collapse.addEventListener('shown.bs.collapse', rerenderizarModuloLimpeza);
+  });
 </script>
